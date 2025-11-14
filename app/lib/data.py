@@ -223,7 +223,7 @@ class PowermetricsCollector(Collector):
         freq_hz = gpu_data["freq_hz"]
 
         return GPUMetrics(
-            freq_mhz=freq_hz * self.HZ_TO_MHZ if freq_hz > 0 else 0.0,
+            freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this?
             usage_percent=self._idle_to_usage_percent(idle_ratio),
             sw_requested_states=[
                 SoftwareRequestedState(
