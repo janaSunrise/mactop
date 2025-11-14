@@ -1,8 +1,7 @@
 from dataclasses import dataclass
-from typing import List
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True, frozen=True)
 class SystemInfo:
     chip: str
     cpu_cores: int
@@ -11,7 +10,7 @@ class SystemInfo:
     gpu_cores: int
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class CPUCoreMetrics:
     """
     M-series Macs have heterogeneous cores (E-cores and P-cores).
@@ -35,15 +34,15 @@ class CPUClusterMetrics:
     freq_mhz: float
     usage_percent: float
     online_ratio: float  # Proportion of cores online (1.0 = all online)
-    cores: List[CPUCoreMetrics]
+    cores: list[CPUCoreMetrics]
 
 
 @dataclass(slots=True)
 class CPUMetrics:
-    clusters: List[CPUClusterMetrics]  # All CPU clusters (E, P0, P1)
+    clusters: list[CPUClusterMetrics]  # All CPU clusters (E, P0, P1)
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class SoftwareRequestedState:
     """
     GPU Power State requested by software
@@ -62,10 +61,10 @@ class SoftwareRequestedState:
 class GPUMetrics:
     freq_mhz: float
     usage_percent: float
-    sw_requested_states: List[SoftwareRequestedState]  # Power states requested by OS
+    sw_requested_states: list[SoftwareRequestedState]  # Power states requested by OS
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class PowerMetrics:
     cpu_power_mw: float
     gpu_power_mw: float

@@ -61,30 +61,24 @@ class SystemInfoCollector(Collector):
 
         raise RuntimeError("Could not determine chip name")
 
-    async def get_cpu_core_count(self) -> int:
+    async def get_cpu_core_count(self) -> tuple[int, int, int]:
         try:
-            cpu_cores = int(await self.run_command(["sysctl", "-n", "hw.ncpu"]))
-            return cpu_cores
-        except (ValueError, RuntimeError):
-            raise RuntimeError("Could not determine CPU core count")
+            result = await self.run_command([
+                "sysctl", "-n",
+                "hw.ncpu",
+                "hw.perflevel0.physicalcpu",
+                "hw.perflevel1.physicalcpu"
+            ])
+            lines = result.strip().split('\n')
 
-    async def get_performance_core_count(self) -> int:
-        try:
-            p_cores = int(
-                await self.run_command(["sysctl", "-n", "hw.perflevel0.physicalcpu"])
+            return (
+                int(lines[0]),  # total
+                int(lines[1]),  # performance
+                int(lines[2]),  # efficiency
             )
-            return p_cores
-        except (ValueError, RuntimeError):
-            raise RuntimeError("Could not determine performance core count")
 
-    async def get_efficiency_core_count(self) -> int:
-        try:
-            e_cores = int(
-                await self.run_command(["sysctl", "-n", "hw.perflevel1.physicalcpu"])
-            )
-            return e_cores
-        except (ValueError, RuntimeError):
-            raise RuntimeError("Could not determine efficiency core count")
+        except (ValueError, IndexError, RuntimeError) as e:
+            raise RuntimeError(f"Could not determine CPU core counts: {e}")
 
     async def get_gpu_core_count(self) -> int:
         try:
@@ -107,11 +101,9 @@ class SystemInfoCollector(Collector):
 
         Uses `asyncio.gather` to run all queries in parallel.
         """
-        chip, cpu_cores, p_cores, e_cores, gpu_cores = await asyncio.gather(
+        chip, (cpu_cores, p_cores, e_cores), gpu_cores = await asyncio.gather(
             self.get_chip_name(),
             self.get_cpu_core_count(),
-            self.get_performance_core_count(),
-            self.get_efficiency_core_count(),
             self.get_gpu_core_count(),
         )
 
@@ -125,6 +117,8 @@ class PowermetricsCollector(Collector):
     Powermetrics is a macOS utility that samples CPU/GPU frequency, usage,
     and power consumption. Requires sudo privileges.
     """
+
+    HZ_TO_MHZ = 1.0 / 1_000_000.0
 
     async def collect(self, duration: float = 1.0) -> SystemMetrics:
         """
@@ -171,59 +165,50 @@ class PowermetricsCollector(Collector):
         except Exception as e:
             raise RuntimeError(f"Failed to parse plist data: {e}")
 
-        processor = data["processor"]  # cpu stats
-
-        power_metrics = PowerMetrics(
-            cpu_power_mw=processor["cpu_power"],
-            gpu_power_mw=processor["gpu_power"],
-            ane_power_mw=processor["ane_power"],
-            combined_power_mw=processor["combined_power"],
-        )
+        processor = data["processor"]
 
         return SystemMetrics(
             cpu=self._parse_cpu_metrics(processor),
             gpu=self._parse_gpu_metrics(data["gpu"]),
-            power=power_metrics,
+            power=PowerMetrics(
+                cpu_power_mw=processor["cpu_power"],
+                gpu_power_mw=processor["gpu_power"],
+                ane_power_mw=processor["ane_power"],
+                combined_power_mw=processor["combined_power"],
+            ),
             thermal_pressure=data["thermal_pressure"],
         )
 
     def _parse_cpu_metrics(self, processor_data: dict) -> CPUMetrics:
-        """Parse CPU cluster and core metrics from processor data."""
-        clusters_data = processor_data["clusters"]
-        clusters = [self._parse_cluster(cluster_data) for cluster_data in clusters_data]
-
-        return CPUMetrics(clusters=clusters)
+        return CPUMetrics(
+            clusters=[
+                self._parse_cluster(cluster_data)
+                for cluster_data in processor_data["clusters"]
+            ]
+        )
 
     def _parse_cluster(self, cluster_data: dict) -> CPUClusterMetrics:
-        """
-        Parse metrics for a CPU cluster (e.g., Performance or Efficiency).
-
-        Apple Silicon has heterogeneous cores grouped into clusters.
-        Each cluster can run at different frequencies.
-        """
         idle_ratio = cluster_data["idle_ratio"]
         freq_hz = cluster_data["freq_hz"]
 
         # Parse individual cores in this cluster
-        cores_data = cluster_data["cpus"]
-        cores = [self._parse_core(core_data) for core_data in cores_data]
+        cores = [self._parse_core(core_data) for core_data in cluster_data["cpus"]]
 
         return CPUClusterMetrics(
             name=cluster_data["name"].removesuffix("-Cluster"),
-            freq_mhz=freq_hz / 1_000_000.0,
+            freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
             online_ratio=cluster_data["online_ratio"],
             cores=cores,
         )
 
     def _parse_core(self, core_data: dict) -> CPUCoreMetrics:
-        """Parse metrics for an individual CPU core."""
         idle_ratio = core_data["idle_ratio"]
         freq_hz = core_data["freq_hz"]
 
         return CPUCoreMetrics(
             cpu_id=core_data["cpu"],
-            freq_mhz=freq_hz / 1_000_000.0,
+            freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 
@@ -237,51 +222,24 @@ class PowermetricsCollector(Collector):
         idle_ratio = gpu_data["idle_ratio"]
         freq_hz = gpu_data["freq_hz"]
 
-        # Parse software requested states
-        sw_states_data = gpu_data["sw_requested_state"]
-        sw_requested_states = [
-            SoftwareRequestedState(
-                state=state_data["sw_req_state"],
-                used_ratio=state_data["used_ratio"]
-            )
-            for state_data in sw_states_data
-        ]
-
         return GPUMetrics(
-            freq_mhz=freq_hz / 1_000_000.0 if freq_hz > 0 else 0.0,
+            freq_mhz=freq_hz * self.HZ_TO_MHZ if freq_hz > 0 else 0.0,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
-            sw_requested_states=sw_requested_states,
+            sw_requested_states=[
+                SoftwareRequestedState(
+                    state=state_data["sw_req_state"],
+                    used_ratio=state_data["used_ratio"],
+                )
+                for state_data in gpu_data["sw_requested_state"]
+            ],
         )
 
-    def _idle_to_usage_percent(self, idle_ratio) -> float:
+    @staticmethod
+    def _idle_to_usage_percent(idle_ratio: float) -> float:
         """
         Convert idle ratio to usage percentage.
 
         Powermetrics reports idle_ratio (0.0 = busy, 1.0 = idle).
         We invert this to get usage_percent (0% = idle, 100% = fully busy).
         """
-        return (1 - idle_ratio) * 100
-
-
-# Example usage:
-async def main():
-    """Example of how to use the async collectors."""
-
-    # Collect system info
-    sys_info_collector = SystemInfoCollector()
-    system_info = await sys_info_collector.collect()
-    print(f"Chip: {system_info.chip}")
-    print(f"Cores: {system_info.cpu_cores} "
-          f"({system_info.p_cores}P + {system_info.e_cores}E)")
-    print(f"GPU: {system_info.gpu_cores} cores")
-
-    # Collect power metrics
-    power_collector = PowermetricsCollector()
-    metrics = await power_collector.collect(duration=1.0)
-    print(f"\nCPU Power: {metrics.power.cpu_power_mw}mW")
-    print(f"GPU Power: {metrics.power.gpu_power_mw}mW")
-
-
-# Run the example
-if __name__ == "__main__":
-    asyncio.run(main())
+        return (1.0 - idle_ratio) * 100.0
