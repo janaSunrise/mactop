@@ -10,7 +10,7 @@ from ..config import DEFAULT_STYLE
 # I don't know how this works
 # Better to not ask me questions about this
 class Sparkline:
-    BARS = " ▁▂▃▄▅▆▇█"
+    BARS = "▁▂▃▄▅▆▇█"
 
     def __init__(
         self, data: deque, max_value: float = 100.0, style: str = DEFAULT_STYLE

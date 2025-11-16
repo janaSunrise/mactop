@@ -41,7 +41,6 @@ from rich import box
 from rich.console import Console
 from rich.layout import Layout
 from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
 from ..config import MIN_WIDTH, MIN_HEIGHT, DEFAULT_STYLE, BORDER_STYLE, ERROR_STYLE
