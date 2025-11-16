@@ -42,26 +42,10 @@ class CPUMetrics:
     clusters: list[CPUClusterMetrics]  # All CPU clusters (E, P0, P1)
 
 
-@dataclass(slots=True, frozen=True)
-class SoftwareRequestedState:
-    """
-    GPU Power State requested by software
-
-    macOS can request specific GPU power states (P-states):
-    - P1: Lowest power, idle
-    - P2-P5: Increasing performance levels
-    - P6: Maximum performance
-    """
-
-    state: str  # "P1", "P2", "P3", "P4", "P5", "P6"
-    used_ratio: float  # Proportion of time in this state
-
-
 @dataclass(slots=True)
 class GPUMetrics:
     freq_mhz: float
     usage_percent: float
-    sw_requested_states: list[SoftwareRequestedState]  # Power states requested by OS
 
 
 @dataclass(slots=True, frozen=True)

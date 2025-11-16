@@ -10,7 +10,6 @@ from .parser import (
     CPUClusterMetrics,
     CPUCoreMetrics,
     GPUMetrics,
-    SoftwareRequestedState,
     PowerMetrics,
 )
 
@@ -25,18 +24,14 @@ class Collector:
         """
         try:
             process = await asyncio.create_subprocess_exec(
-                *command,
-                stdout=aio_subprocess.PIPE,
-                stderr=aio_subprocess.PIPE
+                *command, stdout=aio_subprocess.PIPE, stderr=aio_subprocess.PIPE
             )
 
             stdout, stderr = await process.communicate()
 
             if process.returncode != 0:
                 error_msg = stderr.decode().strip() if stderr else "Unknown error"
-                raise RuntimeError(
-                    f"Command failed: {' '.join(command)} - {error_msg}"
-                )
+                raise RuntimeError(f"Command failed: {' '.join(command)} - {error_msg}")
 
             return stdout.decode().strip()
 
@@ -53,9 +48,7 @@ class SystemInfoCollector(Collector):
 
     async def get_chip_name(self) -> str:
         try:
-            return await self.run_command(
-                ["sysctl", "-n", "machdep.cpu.brand_string"]
-            )
+            return await self.run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
         except RuntimeError:
             pass
 
@@ -63,13 +56,16 @@ class SystemInfoCollector(Collector):
 
     async def get_cpu_core_count(self) -> tuple[int, int, int]:
         try:
-            result = await self.run_command([
-                "sysctl", "-n",
-                "hw.ncpu",
-                "hw.perflevel0.physicalcpu",
-                "hw.perflevel1.physicalcpu"
-            ])
-            lines = result.strip().split('\n')
+            result = await self.run_command(
+                [
+                    "sysctl",
+                    "-n",
+                    "hw.ncpu",
+                    "hw.perflevel0.physicalcpu",
+                    "hw.perflevel1.physicalcpu",
+                ]
+            )
+            lines = result.strip().split("\n")
 
             return (
                 int(lines[0]),  # total
@@ -82,9 +78,7 @@ class SystemInfoCollector(Collector):
 
     async def get_gpu_core_count(self) -> int:
         try:
-            gpu_data = await self.run_command(
-                ["system_profiler", "SPDisplaysDataType"]
-            )
+            gpu_data = await self.run_command(["system_profiler", "SPDisplaysDataType"])
             match = re.search(r"Total Number of Cores:\s*(\d+)", gpu_data)
 
             if match:
@@ -225,13 +219,6 @@ class PowermetricsCollector(Collector):
         return GPUMetrics(
             freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this?
             usage_percent=self._idle_to_usage_percent(idle_ratio),
-            sw_requested_states=[
-                SoftwareRequestedState(
-                    state=state_data["sw_req_state"],
-                    used_ratio=state_data["used_ratio"],
-                )
-                for state_data in gpu_data["sw_requested_state"]
-            ],
         )
 
     @staticmethod
