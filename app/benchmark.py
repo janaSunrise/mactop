@@ -32,9 +32,11 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.tree import Tree
 
+from .lib import history
+
 from .config import METRICS_COLLECTION_DURATION
 from .lib.data import PowermetricsCollector, SystemInfoCollector
-from .ui.history import MetricsHistory
+from .lib.history import MetricsHistory
 from .ui.layout import create_layout
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -266,6 +268,7 @@ class BenchmarkReporter:
     def __init__(self, profiler: PerformanceProfiler):
         self.profiler = profiler
         self.console = Console(record=True)
+        self.markdown_output: list[str] = []
 
     def generate_summary_report(self) -> None:
         """Generate a high-level summary report."""
@@ -300,7 +303,9 @@ class BenchmarkReporter:
         """Generate detailed function statistics report."""
         # Sort functions by total time
         sorted_stats = sorted(
-            self.profiler.stats.values(), key=lambda s: s.total_time, reverse=True,
+            self.profiler.stats.values(),
+            key=lambda s: s.total_time,
+            reverse=True,
         )
 
         # Backend functions (data collection)
@@ -379,7 +384,11 @@ class BenchmarkReporter:
         self.console.print()
 
     def _add_call_to_tree(
-        self, parent, call: FunctionCall, depth: int, max_depth: int,
+        self,
+        parent,
+        call: FunctionCall,
+        depth: int,
+        max_depth: int,
     ) -> None:
         """Recursively add function calls to the tree."""
         if depth >= max_depth:
@@ -402,9 +411,7 @@ class BenchmarkReporter:
 
     def generate_performance_analysis(self) -> None:
         """Generate detailed performance analysis."""
-        backend_stats = [
-            s for s in self.profiler.stats.values() if self._is_backend_function(s)
-        ]
+        backend_stats = [s for s in self.profiler.stats.values() if self._is_backend_function(s)]
         ui_stats = [s for s in self.profiler.stats.values() if self._is_ui_function(s)]
 
         analysis_table = Table(
@@ -456,7 +463,9 @@ class BenchmarkReporter:
         self._generate_insights(backend_stats, ui_stats)
 
     def _generate_insights(
-        self, backend_stats: list[FunctionStats], ui_stats: list[FunctionStats],
+        self,
+        backend_stats: list[FunctionStats],
+        ui_stats: list[FunctionStats],
     ) -> None:
         """Generate performance insights and recommendations."""
         insights = []
@@ -467,14 +476,11 @@ class BenchmarkReporter:
             slowest = max(all_stats, key=lambda s: s.avg_time)
             if slowest.avg_time > 10:  # More than 10ms average
                 insights.append(
-                    f"🐌 Bottleneck detected: {slowest.full_name} "
-                    f"averages {slowest.avg_time:.2f}ms per call",
+                    f"🐌 Bottleneck detected: {slowest.full_name} averages {slowest.avg_time:.2f}ms per call",
                 )
 
         # Memory usage analysis
-        memory_heavy = [
-            s for s in all_stats if s.avg_memory > 1024 * 1024
-        ]  # More than 1MB
+        memory_heavy = [s for s in all_stats if s.avg_memory > 1024 * 1024]  # More than 1MB
         if memory_heavy:
             total_heavy_memory = sum(s.total_memory for s in memory_heavy)
             insights.append(
@@ -522,13 +528,10 @@ class BenchmarkReporter:
         backend_modules = ["app.lib.data", "app.lib.parser"]
         backend_names = ["collect", "parse", "run_command", "get_", "_parse"]
 
-        return stats.module in backend_modules or any(
-            name in stats.name for name in backend_names
-        )
+        return stats.module in backend_modules or any(name in stats.name for name in backend_names)
 
     def _is_ui_function(self, stats: FunctionStats) -> bool:
         """Determine if a function is part of the UI."""
-        ui_modules = ["app.ui", "rich"]
         ui_names = [
             "create",
             "render",
@@ -539,11 +542,16 @@ class BenchmarkReporter:
             "sparkline",
         ]
 
-        return (
-            stats.module.startswith("app.ui")
-            or any(name in stats.name.lower() for name in ui_names)
-            or "rich" in stats.module
-        )
+        # Check if it's a UI module
+        if stats.module.startswith("app.ui"):
+            return True
+
+        # Check if it's a Rich module
+        if "rich" in stats.module:
+            return True
+
+        # Check if function name suggests UI functionality
+        return any(name in stats.name.lower() for name in ui_names)
 
     def _format_bytes(self, bytes_value: int) -> str:
         """Format bytes in human-readable format."""
@@ -554,6 +562,217 @@ class BenchmarkReporter:
             value /= 1024.0
         return f"{value:.1f}TB"
 
+    def generate_markdown_report(self) -> str:
+        """Generate a comprehensive markdown report."""
+        self.markdown_output = []
+
+        self._add_markdown_header()
+        self._add_markdown_summary()
+        self._add_markdown_function_stats()
+        self._add_markdown_performance_analysis()
+        self._add_markdown_insights()
+
+        return "\n".join(self.markdown_output)
+
+    def _add_markdown_header(self) -> None:
+        """Add markdown header."""
+        self.markdown_output.extend(
+            [
+                "# MacTop Performance Benchmark Report",
+                "",
+                f"**Generated on:** {time.strftime('%Y-%m-%d %H:%M:%S')}",
+                "",
+                "---",
+                "",
+            ]
+        )
+
+    def _add_markdown_summary(self) -> None:
+        """Add performance summary in markdown."""
+        total_calls = len(self.profiler.all_calls)
+        total_time = sum(call.duration for call in self.profiler.all_calls)
+        total_memory = sum(abs(call.memory_delta) for call in self.profiler.all_calls)
+        error_count = sum(1 for call in self.profiler.all_calls if call.exception)
+
+        self.markdown_output.extend(
+            [
+                "## 📊 Performance Summary",
+                "",
+                "| Metric | Value |",
+                "|--------|-------|",
+                f"| Total Profiling Time | {self.profiler.total_duration:.3f}s |",
+                f"| Total Function Calls | {total_calls:,} |",
+                f"| Total Function Time | {total_time:.2f}ms |",
+                f"| Total Memory Operations | {self._format_bytes(total_memory)} |",
+                f"| Error Count | {error_count} |",
+                f"| Unique Functions | {len(self.profiler.stats)} |",
+            ]
+        )
+
+        if total_calls > 0:
+            avg_time = total_time / total_calls
+            self.markdown_output.append(f"| Average Call Time | {avg_time:.3f}ms |")
+
+        self.markdown_output.extend(["", "---", ""])
+
+    def _add_markdown_function_stats(self, top_n: int = 20) -> None:
+        """Add function statistics in markdown."""
+        sorted_stats = sorted(self.profiler.stats.values(), key=lambda s: s.total_time, reverse=True)
+
+        # Backend functions
+        self.markdown_output.extend(
+            [
+                f"## 🔧 Top {top_n} Backend Functions (Data Collection)",
+                "",
+                "| Function | Calls | Total (ms) | Avg (ms) | Min/Max (ms) | Std Dev | Memory | Errors |",
+                "|----------|-------|------------|----------|--------------|---------|---------|--------|",
+            ]
+        )
+
+        backend_count = 0
+        for stats in sorted_stats:
+            if backend_count >= top_n:
+                break
+            if self._is_backend_function(stats):
+                self._add_markdown_stats_row(stats)
+                backend_count += 1
+
+        self.markdown_output.extend(["", ""])
+
+        # UI functions
+        self.markdown_output.extend(
+            [
+                f"## 🎨 Top {top_n} UI Functions (Rendering)",
+                "",
+                "| Function | Calls | Total (ms) | Avg (ms) | Min/Max (ms) | Std Dev | Memory | Errors |",
+                "|----------|-------|------------|----------|--------------|---------|---------|--------|",
+            ]
+        )
+
+        ui_count = 0
+        for stats in sorted_stats:
+            if ui_count >= top_n:
+                break
+            if self._is_ui_function(stats):
+                self._add_markdown_stats_row(stats)
+                ui_count += 1
+
+        self.markdown_output.extend(["", "---", ""])
+
+    def _add_markdown_stats_row(self, stats: FunctionStats) -> None:
+        """Add a statistics row in markdown format."""
+        name = stats.name if len(stats.name) <= 30 else f"{stats.name[:27]}..."
+
+        self.markdown_output.append(
+            f"| {name} | {stats.call_count:,} | {stats.total_time:.3f} | "
+            f"{stats.avg_time:.3f} | {stats.min_time:.3f}/{stats.max_time:.3f} | "
+            f"{stats.std_dev_time:.3f} | {self._format_bytes(stats.total_memory)} | "
+            f"{stats.error_count if stats.error_count > 0 else '0'} |"
+        )
+
+    def _add_markdown_performance_analysis(self) -> None:
+        """Add performance analysis in markdown."""
+        backend_stats = [s for s in self.profiler.stats.values() if self._is_backend_function(s)]
+        ui_stats = [s for s in self.profiler.stats.values() if self._is_ui_function(s)]
+
+        self.markdown_output.extend(
+            [
+                "## 📈 Performance Analysis",
+                "",
+                "| Category | Functions | Total Calls | Total Time (ms) | Avg Time per Call (ms) | Memory Usage |",
+                "|----------|-----------|-------------|-----------------|------------------------|--------------|",
+            ]
+        )
+
+        # Backend analysis
+        backend_calls = sum(s.call_count for s in backend_stats)
+        backend_time = sum(s.total_time for s in backend_stats)
+        backend_memory = sum(s.total_memory for s in backend_stats)
+        backend_avg = backend_time / backend_calls if backend_calls > 0 else 0
+
+        self.markdown_output.append(
+            f"| Backend (Data) | {len(backend_stats)} | {backend_calls:,} | "
+            f"{backend_time:.2f} | {backend_avg:.3f} | {self._format_bytes(backend_memory)} |"
+        )
+
+        # UI analysis
+        ui_calls = sum(s.call_count for s in ui_stats)
+        ui_time = sum(s.total_time for s in ui_stats)
+        ui_memory = sum(s.total_memory for s in ui_stats)
+        ui_avg = ui_time / ui_calls if ui_calls > 0 else 0
+
+        self.markdown_output.append(
+            f"| UI (Rendering) | {len(ui_stats)} | {ui_calls:,} | "
+            f"{ui_time:.2f} | {ui_avg:.3f} | {self._format_bytes(ui_memory)} |"
+        )
+
+        self.markdown_output.extend(["", "---", ""])
+
+    def _add_markdown_insights(self) -> None:
+        """Add performance insights in markdown."""
+        insights = []
+
+        # Find bottlenecks
+        all_stats = list(self.profiler.stats.values())
+        if all_stats:
+            slowest = max(all_stats, key=lambda s: s.avg_time)
+            if slowest.avg_time > 10:  # More than 10ms average
+                insights.append(
+                    f"🐌 **Bottleneck detected:** {slowest.full_name} averages {slowest.avg_time:.2f}ms per call"
+                )
+
+        # Memory usage analysis
+        memory_heavy = [s for s in all_stats if s.avg_memory > 1024 * 1024]  # More than 1MB
+        if memory_heavy:
+            total_heavy_memory = sum(s.total_memory for s in memory_heavy)
+            insights.append(
+                f"🧠 **Memory-intensive functions:** {len(memory_heavy)} functions "
+                f"using {self._format_bytes(total_heavy_memory)}"
+            )
+
+        # Error analysis
+        error_functions = [s for s in all_stats if s.error_count > 0]
+        if error_functions:
+            total_errors = sum(s.error_count for s in error_functions)
+            insights.append(
+                f"❌ **Functions with errors:** {len(error_functions)} functions, {total_errors} total errors"
+            )
+
+        # Async vs sync comparison
+        async_calls = [call for call in self.profiler.all_calls if call.is_async]
+        sync_calls = [call for call in self.profiler.all_calls if not call.is_async]
+
+        if async_calls and sync_calls:
+            async_avg = statistics.mean(call.duration for call in async_calls)
+            sync_avg = statistics.mean(call.duration for call in sync_calls)
+
+            if async_avg > sync_avg * 2:
+                insights.append(f"⚡ **Async functions are slower:** {async_avg:.2f}ms vs {sync_avg:.2f}ms average")
+            elif sync_avg > async_avg * 2:
+                insights.append(f"🔄 **Sync functions are slower:** {sync_avg:.2f}ms vs {async_avg:.2f}ms average")
+
+        # Display insights
+        if insights:
+            self.markdown_output.extend(["## 🔍 Performance Insights", ""])
+            for insight in insights:
+                self.markdown_output.append(f"- {insight}")
+            self.markdown_output.extend(["", "---", ""])
+
+    def print_markdown_for_copy(self) -> None:
+        """Print markdown content that can be easily copied."""
+        markdown_content = self.generate_markdown_report()
+
+        self.console.print("\n" + "=" * 80, style="yellow")
+        self.console.print("📋 MARKDOWN OUTPUT (Ready to Copy/Paste)", style="bold yellow")
+        self.console.print("=" * 80 + "\n", style="yellow")
+
+        # Print without Rich formatting so it can be copied as plain text
+        print(markdown_content)
+
+        self.console.print("\n" + "=" * 80, style="yellow")
+        self.console.print("📋 END OF MARKDOWN OUTPUT", style="bold yellow")
+        self.console.print("=" * 80, style="yellow")
+
 
 class MacTopBenchmark:
     """Main benchmark runner for the mactop application."""
@@ -563,7 +782,12 @@ class MacTopBenchmark:
         self.reporter = BenchmarkReporter(self.profiler)
 
     async def run_benchmark(
-        self, duration: float = 30.0, iterations: int = 50, save_report: bool = True,
+        self,
+        duration: float = 30.0,
+        iterations: int = 50,
+        save_report: bool = True,
+        generate_markdown: bool = True,
+        print_markdown: bool = True,
     ) -> None:
         """
         Run comprehensive benchmark of mactop functions.
@@ -572,6 +796,8 @@ class MacTopBenchmark:
             duration: Total benchmark duration in seconds
             iterations: Number of data collection iterations
             save_report: Whether to save report to file
+            generate_markdown: Whether to generate markdown output
+            print_markdown: Whether to print markdown for copy/paste
         """
         console = Console()
         console.print("\n🚀 Starting MacTop Benchmark Suite\n", style="bold green")
@@ -595,6 +821,13 @@ class MacTopBenchmark:
             self.reporter.generate_call_tree_report()
             self.reporter.generate_performance_analysis()
 
+            # Generate markdown output
+            if generate_markdown:
+                console.print("📝 Generating Markdown Report...\n", style="bold blue")
+
+                if print_markdown:
+                    self.reporter.print_markdown_for_copy()
+
         finally:
             self._unpatch_functions()
 
@@ -602,7 +835,7 @@ class MacTopBenchmark:
         """Patch key functions for profiling."""
         # Import modules to patch
         from .lib import data
-        from .ui import components, history, layout
+        from .ui import components, layout
 
         # Patch data collection functions
         data.SystemInfoCollector.collect = self.profiler.profile_function(
@@ -621,10 +854,8 @@ class MacTopBenchmark:
         data.PowermetricsCollector.collect = self.profiler.profile_function(
             data.PowermetricsCollector.collect,
         )
-        data.PowermetricsCollector._parse_powermetrics_plist = (
-            self.profiler.profile_function(
-                data.PowermetricsCollector._parse_powermetrics_plist,
-            )
+        data.PowermetricsCollector._parse_powermetrics_plist = self.profiler.profile_function(
+            data.PowermetricsCollector._parse_powermetrics_plist,
         )
         data.PowermetricsCollector._parse_cpu_metrics = self.profiler.profile_function(
             data.PowermetricsCollector._parse_cpu_metrics,
@@ -689,13 +920,15 @@ class MacTopBenchmark:
         )
 
         console.print(
-            f"📈 Running {iterations} data collection cycles...", style="yellow",
+            f"📈 Running {iterations} data collection cycles...",
+            style="yellow",
         )
 
         for i in range(iterations):
             if i % 10 == 0:
                 console.print(
-                    f"Progress: {i}/{iterations} cycles completed", style="cyan",
+                    f"Progress: {i}/{iterations} cycles completed",
+                    style="cyan",
                 )
 
             # Collect metrics (this is the main workload)
@@ -705,7 +938,7 @@ class MacTopBenchmark:
             history.add(metrics)
 
             # Create layout (UI workload)
-            layout = create_layout(system_info, metrics, history)
+            _ = create_layout(system_info, metrics, history)
 
             # Force garbage collection occasionally
             if i % 20 == 0:
@@ -737,7 +970,19 @@ async def run_standalone_benchmark():
         help="Number of data collection iterations (default: 50)",
     )
     parser.add_argument(
-        "--no-save", action="store_true", help="Don't save report to file",
+        "--no-save",
+        action="store_true",
+        help="Don't save report to file",
+    )
+    parser.add_argument(
+        "--no-markdown",
+        action="store_true",
+        help="Don't generate markdown output",
+    )
+    parser.add_argument(
+        "--no-print",
+        action="store_true",
+        help="Don't print markdown for copy/paste",
     )
 
     args = parser.parse_args()
@@ -749,6 +994,8 @@ async def run_standalone_benchmark():
             duration=args.duration,
             iterations=args.iterations,
             save_report=not args.no_save,
+            generate_markdown=not args.no_markdown,
+            print_markdown=not args.no_print,
         )
     except KeyboardInterrupt:
         Console().print("\n⚠️  Benchmark interrupted by user", style="yellow")

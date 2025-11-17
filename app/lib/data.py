@@ -163,10 +163,7 @@ class PowermetricsCollector(Collector):
 
     def _parse_cpu_metrics(self, processor_data: dict) -> CPUMetrics:
         return CPUMetrics(
-            clusters=[
-                self._parse_cluster(cluster_data)
-                for cluster_data in processor_data["clusters"]
-            ],
+            clusters=[self._parse_cluster(cluster_data) for cluster_data in processor_data["clusters"]],
         )
 
     def _parse_cluster(self, cluster_data: dict) -> CPUClusterMetrics:

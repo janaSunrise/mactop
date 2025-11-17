@@ -4,7 +4,7 @@ from rich.live import Live
 from .config import METRICS_COLLECTION_DURATION, REFRESH_RATE
 from .lib.data import PowermetricsCollector, SystemInfoCollector
 from .logger import get_logger
-from .ui.history import MetricsHistory
+from .lib.history import MetricsHistory
 from .ui.layout import create_layout
 
 log = get_logger()
