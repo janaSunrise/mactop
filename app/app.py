@@ -25,7 +25,7 @@ async def main():
     with Live(console=console, refresh_per_second=REFRESH_RATE, screen=True) as live:
         try:
             while True:
-                layout = create_layout(system_info, metrics, history, console)
+                layout = create_layout(system_info, metrics, history)
                 live.update(layout)
 
                 metrics = await metrics_collector.collect(

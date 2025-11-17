@@ -38,12 +38,11 @@ GPU panels: ratio = 1 (equal splits)
 from collections import deque
 
 from rich import box
-from rich.console import Console
 from rich.layout import Layout
 from rich.panel import Panel
 from rich.text import Text
 
-from ..config import MIN_WIDTH, MIN_HEIGHT, DEFAULT_STYLE, BORDER_STYLE, ERROR_STYLE
+from ..config import DEFAULT_STYLE, BORDER_STYLE
 from ..lib.parser import SystemInfo, SystemMetrics
 from .history import MetricsHistory
 from .components import Sparkline
@@ -197,28 +196,7 @@ def create_layout(
     system_info: SystemInfo,
     metrics: SystemMetrics,
     history: MetricsHistory,
-    console: Console,
 ) -> Layout:
-    width = console.width
-    height = console.height
-
-    # Check minimum size
-    if width < MIN_WIDTH or height < MIN_HEIGHT:
-        error_text = Text(
-            f"Terminal too small.\nMinimum size: {MIN_WIDTH}x{MIN_HEIGHT}\nCurrent: {width}x{height}",
-            style=f"bold {ERROR_STYLE}",
-            justify="center",
-        )
-        return Layout(
-            Panel(
-                error_text,
-                title="Error",
-                title_align="center",
-                border_style=ERROR_STYLE,
-                box=box.ROUNDED,
-            )
-        )
-
     stats_panel = create_stats_panel(system_info, metrics, history)
     power_panel = create_power_panel(metrics, history)
 
