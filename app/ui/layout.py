@@ -161,7 +161,11 @@ def create_power_subpanel(name: str, current: float, history: deque) -> Panel:
 
 def create_power_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
     current = metrics.power.combined_power_mw / 1000.0
-    avg = sum(history.total_power) / len(history.total_power) if history.total_power else 0.0
+    avg = (
+        sum(history.total_power) / len(history.total_power)
+        if history.total_power
+        else 0.0
+    )
     max_val = max(history.total_power) if history.total_power else 0.0
 
     cpu_panel = create_power_subpanel(

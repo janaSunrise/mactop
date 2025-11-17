@@ -43,7 +43,7 @@ reportImplicitStringConcatenation = false
 reportUnreachable = "hint"
 reportUnusedParameter = "hint"
 reportUnannotatedClassAttribute = false
-reportMissingParameterType = false 
+reportMissingParameterType = false
 
 [tool.ruff]
 target-version = "py311"
@@ -77,3 +77,6 @@ ignore = [
   "TRY003",  # No f-strings in raise statements
   "EM",      # flake8-errmsg
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"app/benchmark.py" = ["ALL"]

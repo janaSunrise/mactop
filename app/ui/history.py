@@ -1,11 +1,11 @@
 from collections import deque
 
-from app.config import Config
+from app.config import HISTORY_MAXLEN
 from app.lib.parser import SystemMetrics
 
 
 class MetricsHistory:
-    def __init__(self, maxlen: int = Config.HISTORY_MAXLEN) -> None:
+    def __init__(self, maxlen: int = HISTORY_MAXLEN) -> None:
         self.cpu_e_usage = deque(maxlen=maxlen)
         self.cpu_p_usage = deque(maxlen=maxlen)
         self.gpu_usage = deque(maxlen=maxlen)
@@ -19,7 +19,11 @@ class MetricsHistory:
         p_clusters = [c for c in metrics.cpu.clusters if c.name.startswith("P")]
 
         e_usage = e_cluster.usage_percent if e_cluster else 0.0
-        p_usage = sum(c.usage_percent for c in p_clusters) / len(p_clusters) if p_clusters else 0.0
+        p_usage = (
+            sum(c.usage_percent for c in p_clusters) / len(p_clusters)
+            if p_clusters
+            else 0.0
+        )
 
         self.cpu_e_usage.append(e_usage)
         self.cpu_p_usage.append(p_usage)

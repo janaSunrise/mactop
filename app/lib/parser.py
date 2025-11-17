@@ -59,4 +59,3 @@ class SystemMetrics:
     cpu: CPUMetrics
     gpu: GPUMetrics
     power: PowerMetrics
-    thermal_pressure: str  # "Nominal", "Light", "Moderate", "Heavy", "Critical"

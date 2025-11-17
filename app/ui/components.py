@@ -15,14 +15,9 @@ class Sparkline:
     def __init__(
         self,
         data: deque,
-        max_value: float = 100.0,
+        max_value: float = 100.0,  # max val for normalisation
         style: str = DEFAULT_STYLE,
     ):
-        """Args:
-        data: Deque of numeric values to plot
-        max_value: Maximum value for normalization
-        style: Rich style to apply to the sparkline
-        """
         self.data = data
         self.max_value = max_value
         self.style = style
@@ -78,12 +73,16 @@ class Sparkline:
                 if val is None:
                     line.append(" ")
                 else:
-                    normalized = min(val / self.max_value, 1.0) if self.max_value > 0 else 0
+                    normalized = (
+                        min(val / self.max_value, 1.0) if self.max_value > 0 else 0
+                    )
 
                     if normalized >= threshold_high:
                         line.append("█")
                     elif normalized >= threshold_low:
-                        fraction = (normalized - threshold_low) / (threshold_high - threshold_low)
+                        fraction = (normalized - threshold_low) / (
+                            threshold_high - threshold_low
+                        )
                         idx = int(fraction * (len(self.BARS) - 1))
                         line.append(self.BARS[idx])
                     else:
