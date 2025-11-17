@@ -12,8 +12,7 @@ class SystemInfo:
 
 @dataclass(slots=True, frozen=True)
 class CPUCoreMetrics:
-    """
-    M-series Macs have heterogeneous cores (E-cores and P-cores).
+    """M-series Macs have heterogeneous cores (E-cores and P-cores).
     Each core can operate at different frequencies independently.
     """
 
@@ -24,8 +23,7 @@ class CPUCoreMetrics:
 
 @dataclass(slots=True)
 class CPUClusterMetrics:
-    """
-    M-series organizes cores into clusters:
+    """M-series organizes cores into clusters:
     - E-Cluster: Efficiency cores (low power, lower performance)
     - P0-Cluster, P1-Cluster: Performance cores (high power, high performance)
     """

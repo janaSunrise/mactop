@@ -1,44 +1,40 @@
+import asyncio
 import plistlib
 import re
-import asyncio
 from asyncio import subprocess as aio_subprocess
+from typing import Generic, TypeVar
 
 from .parser import (
-    SystemInfo,
-    SystemMetrics,
-    CPUMetrics,
     CPUClusterMetrics,
     CPUCoreMetrics,
+    CPUMetrics,
     GPUMetrics,
     PowerMetrics,
+    SystemInfo,
+    SystemMetrics,
 )
 
+T = TypeVar("T")
 
-class Collector:
+
+class Collector(Generic[T]):
     async def run_command(self, command: list[str]) -> str:
-        """
-        Asynchronously execute a shell command and return stdout.
+        """Asynchronously execute a shell command and return stdout."""
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=aio_subprocess.PIPE,
+            stderr=aio_subprocess.PIPE,
+        )
 
-        Raises:
-            RuntimeError: If the command fails or returns non-zero exit code
-        """
-        try:
-            process = await asyncio.create_subprocess_exec(
-                *command, stdout=aio_subprocess.PIPE, stderr=aio_subprocess.PIPE
-            )
+        stdout, stderr = await process.communicate()
 
-            stdout, stderr = await process.communicate()
+        if process.returncode != 0:
+            err = stderr.decode().strip() if stderr else "Unknown error"
+            raise RuntimeError(f"Command failed: {' '.join(command)} - {err}")
 
-            if process.returncode != 0:
-                error_msg = stderr.decode().strip() if stderr else "Unknown error"
-                raise RuntimeError(f"Command failed: {' '.join(command)} - {error_msg}")
+        return stdout.decode().strip()
 
-            return stdout.decode().strip()
-
-        except Exception as e:
-            raise RuntimeError(f"Command failed: {' '.join(command)} - {e}")
-
-    async def collect(self):
+    async def collect(self) -> T:
         """Override in subclasses to implement data collection logic."""
         raise NotImplementedError
 
@@ -49,10 +45,8 @@ class SystemInfoCollector(Collector):
     async def get_chip_name(self) -> str:
         try:
             return await self.run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
-        except RuntimeError:
-            pass
-
-        raise RuntimeError("Could not determine chip name")
+        except RuntimeError as exc:
+            raise RuntimeError("Could not determine chip name") from exc
 
     async def get_cpu_core_count(self) -> tuple[int, int, int]:
         try:
@@ -63,7 +57,7 @@ class SystemInfoCollector(Collector):
                     "hw.ncpu",
                     "hw.perflevel0.physicalcpu",
                     "hw.perflevel1.physicalcpu",
-                ]
+                ],
             )
             lines = result.strip().split("\n")
 
@@ -73,8 +67,8 @@ class SystemInfoCollector(Collector):
                 int(lines[2]),  # efficiency
             )
 
-        except (ValueError, IndexError, RuntimeError) as e:
-            raise RuntimeError(f"Could not determine CPU core counts: {e}")
+        except (ValueError, IndexError, RuntimeError) as exc:
+            raise RuntimeError("Could not determine CPU core count") from exc
 
     async def get_gpu_core_count(self) -> int:
         try:
@@ -82,16 +76,14 @@ class SystemInfoCollector(Collector):
             match = re.search(r"Total Number of Cores:\s*(\d+)", gpu_data)
 
             if match:
-                gpu_cores = int(match.group(1))
-                return gpu_cores
+                return int(match.group(1))
         except RuntimeError:
             pass
 
         raise RuntimeError("Could not determine GPU core count")
 
     async def collect(self) -> SystemInfo:
-        """
-        Collect all system information concurrently.
+        """Collect all system information concurrently.
 
         Uses `asyncio.gather` to run all queries in parallel.
         """
@@ -105,8 +97,7 @@ class SystemInfoCollector(Collector):
 
 
 class PowermetricsCollector(Collector):
-    """
-    Collects usage and power metrics using powermetrics.
+    """Collects usage and power metrics using powermetrics.
 
     Powermetrics is a macOS utility that samples CPU/GPU frequency, usage,
     and power consumption. Requires sudo privileges.
@@ -115,8 +106,7 @@ class PowermetricsCollector(Collector):
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
     async def collect(self, duration: float = 1.0) -> SystemMetrics:
-        """
-        Collect system metrics over a specified duration.
+        """Collect system metrics over a specified duration.
 
         This command requires sudo and will block for `duration` seconds
         while powermetrics samples the system. The await ensures other
@@ -138,12 +128,11 @@ class PowermetricsCollector(Collector):
         try:
             result = await self.run_command(command)
             return self._parse_powermetrics_plist(result)
-        except Exception as e:
-            raise RuntimeError(f"Failed to collect powermetrics: {e}")
+        except Exception as exc:
+            raise RuntimeError("Failed to collect powermetrics") from exc
 
     def _parse_powermetrics_plist(self, plist_data: str) -> SystemMetrics:
-        """
-        Parse the plist XML output from powermetrics.
+        """Parse the plist XML output from powermetrics.
 
         This is kept synchronous since it's pure CPU-bound parsing with no I/O.
         Converting it to async would add overhead without benefit.
@@ -156,8 +145,8 @@ class PowermetricsCollector(Collector):
         """
         try:
             data = plistlib.loads(plist_data.encode("utf-8"))
-        except Exception as e:
-            raise RuntimeError(f"Failed to parse plist data: {e}")
+        except (plistlib.InvalidFileException, ValueError, UnicodeDecodeError) as exc:
+            raise RuntimeError("Failed to parse plist data") from exc
 
         processor = data["processor"]
 
@@ -175,10 +164,7 @@ class PowermetricsCollector(Collector):
 
     def _parse_cpu_metrics(self, processor_data: dict) -> CPUMetrics:
         return CPUMetrics(
-            clusters=[
-                self._parse_cluster(cluster_data)
-                for cluster_data in processor_data["clusters"]
-            ]
+            clusters=[self._parse_cluster(cluster_data) for cluster_data in processor_data["clusters"]],
         )
 
     def _parse_cluster(self, cluster_data: dict) -> CPUClusterMetrics:
@@ -207,8 +193,7 @@ class PowermetricsCollector(Collector):
         )
 
     def _parse_gpu_metrics(self, gpu_data: dict) -> GPUMetrics:
-        """
-        Parse GPU metrics including frequency, usage, and power states.
+        """Parse GPU metrics including frequency, usage, and power states.
 
         Software requested states show which GPU power states were active
         during the sampling period.
@@ -223,8 +208,7 @@ class PowermetricsCollector(Collector):
 
     @staticmethod
     def _idle_to_usage_percent(idle_ratio: float) -> float:
-        """
-        Convert idle ratio to usage percentage.
+        """Convert idle ratio to usage percentage.
 
         Powermetrics reports idle_ratio (0.0 = busy, 1.0 = idle).
         We invert this to get usage_percent (0% = idle, 100% = fully busy).

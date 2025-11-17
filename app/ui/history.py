@@ -1,7 +1,7 @@
 from collections import deque
 
-from app.lib.parser import SystemMetrics
 from app.config import Config
+from app.lib.parser import SystemMetrics
 
 
 class MetricsHistory:
@@ -19,11 +19,7 @@ class MetricsHistory:
         p_clusters = [c for c in metrics.cpu.clusters if c.name.startswith("P")]
 
         e_usage = e_cluster.usage_percent if e_cluster else 0.0
-        p_usage = (
-            sum(c.usage_percent for c in p_clusters) / len(p_clusters)
-            if p_clusters
-            else 0.0
-        )
+        p_usage = sum(c.usage_percent for c in p_clusters) / len(p_clusters) if p_clusters else 0.0
 
         self.cpu_e_usage.append(e_usage)
         self.cpu_p_usage.append(p_usage)

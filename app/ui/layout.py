@@ -1,5 +1,4 @@
-"""
-╭─────────────── 'e-cpu' (50 x 7) ───────────────╮╭─────────────── 'p-cpu' (50 x 7) ───────────────╮
+"""╭─────────────── 'e-cpu' (50 x 7) ───────────────╮╭─────────────── 'p-cpu' (50 x 7) ───────────────╮
 │                                                ││                                                │
 │                                                ││                                                │
 │              Layout(name='e-cpu')              ││              Layout(name='p-cpu')              │
@@ -42,15 +41,18 @@ from rich.layout import Layout
 from rich.panel import Panel
 from rich.text import Text
 
-from ..config import Config
-from ..lib.parser import SystemInfo, SystemMetrics
-from .history import MetricsHistory
+from app.config import Config
+from app.lib.parser import SystemInfo, SystemMetrics
+
 from .components import Sparkline
+from .history import MetricsHistory
 
 
 # Section: Stats panel
 def create_cpu_panel(
-    cluster_name: str, metrics: SystemMetrics, history: MetricsHistory
+    cluster_name: str,
+    metrics: SystemMetrics,
+    history: MetricsHistory,
 ) -> Panel:
     if cluster_name == "E":
         clusters = [c for c in metrics.cpu.clusters if c.name == "E"]
@@ -85,7 +87,9 @@ def create_gpu_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
     gpu = metrics.gpu
 
     sparkline = Sparkline(
-        history.gpu_usage, max_value=100.0, style=Config.DEFAULT_STYLE
+        history.gpu_usage,
+        max_value=100.0,
+        style=Config.DEFAULT_STYLE,
     )
     title = Text(
         f"GPU • {gpu.usage_percent:.0f}% @ {gpu.freq_mhz:.0f} MHz",
@@ -103,7 +107,9 @@ def create_gpu_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
 
 
 def create_stats_panel(
-    system_info: SystemInfo, metrics: SystemMetrics, history: MetricsHistory
+    system_info: SystemInfo,
+    metrics: SystemMetrics,
+    history: MetricsHistory,
 ) -> Panel:
     # Top section
     cpu_layout = Layout()
@@ -154,21 +160,23 @@ def create_power_subpanel(name: str, current: float, history: deque) -> Panel:
 
 def create_power_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
     current = metrics.power.combined_power_mw / 1000.0
-    avg = (
-        sum(history.total_power) / len(history.total_power)
-        if history.total_power
-        else 0.0
-    )
+    avg = sum(history.total_power) / len(history.total_power) if history.total_power else 0.0
     max_val = max(history.total_power) if history.total_power else 0.0
 
     cpu_panel = create_power_subpanel(
-        "CPU", metrics.power.cpu_power_mw / 1000.0, history.cpu_power
+        "CPU",
+        metrics.power.cpu_power_mw / 1000.0,
+        history.cpu_power,
     )
     gpu_panel = create_power_subpanel(
-        "GPU", metrics.power.gpu_power_mw / 1000.0, history.gpu_power
+        "GPU",
+        metrics.power.gpu_power_mw / 1000.0,
+        history.gpu_power,
     )
     ane_panel = create_power_subpanel(
-        "ANE", metrics.power.ane_power_mw / 1000.0, history.ane_power
+        "ANE",
+        metrics.power.ane_power_mw / 1000.0,
+        history.ane_power,
     )
 
     content_layout = Layout()
