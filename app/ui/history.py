@@ -1,11 +1,11 @@
 from collections import deque
 
-from ..lib.parser import SystemMetrics
-from ..config import HISTORY_MAXLEN
+from app.lib.parser import SystemMetrics
+from app.config import Config
 
 
 class MetricsHistory:
-    def __init__(self, maxlen: int = HISTORY_MAXLEN) -> None:
+    def __init__(self, maxlen: int = Config.HISTORY_MAXLEN) -> None:
         self.cpu_e_usage = deque(maxlen=maxlen)
         self.cpu_p_usage = deque(maxlen=maxlen)
         self.gpu_usage = deque(maxlen=maxlen)

@@ -1,7 +1,7 @@
 from rich.console import Console
 from rich.live import Live
 
-from .config import REFRESH_RATE, METRICS_COLLECTION_DURATION
+from .config import Config
 from .lib.data import SystemInfoCollector, PowermetricsCollector
 from .ui.history import MetricsHistory
 from .ui.layout import create_layout
@@ -19,17 +19,19 @@ async def main():
 
     console.print("[yellow]Starting monitoring...[/yellow]")
 
-    metrics = await metrics_collector.collect(duration=METRICS_COLLECTION_DURATION)
+    metrics = await metrics_collector.collect(duration=Config.METRICS_COLLECTION_DURATION)
     history.add(metrics)
 
-    with Live(console=console, refresh_per_second=REFRESH_RATE, screen=True) as live:
+    with Live(
+        console=console, refresh_per_second=Config.REFRESH_RATE, screen=True
+    ) as live:
         try:
             while True:
                 layout = create_layout(system_info, metrics, history)
                 live.update(layout)
 
                 metrics = await metrics_collector.collect(
-                    duration=METRICS_COLLECTION_DURATION
+                    duration=Config.METRICS_COLLECTION_DURATION
                 )
                 history.add(metrics)
 

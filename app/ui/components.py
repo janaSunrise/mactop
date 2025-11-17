@@ -4,7 +4,7 @@ from rich.console import Console, ConsoleOptions, RenderResult
 from rich.text import Text
 from rich.measure import Measurement
 
-from ..config import DEFAULT_STYLE
+from app.config import Config
 
 
 # I don't know how this works
@@ -13,7 +13,7 @@ class Sparkline:
     BARS = "▁▂▃▄▅▆▇█"
 
     def __init__(
-        self, data: deque, max_value: float = 100.0, style: str = DEFAULT_STYLE
+        self, data: deque, max_value: float = 100.0, style: str = Config.DEFAULT_STYLE
     ):
         """
         Args:
