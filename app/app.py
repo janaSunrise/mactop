@@ -1,7 +1,7 @@
 from rich.console import Console
 from rich.live import Live
 
-from .config import Config
+from .config import METRICS_COLLECTION_DURATION, REFRESH_RATE
 from .lib.data import PowermetricsCollector, SystemInfoCollector
 from .logger import get_logger
 from .ui.history import MetricsHistory
@@ -23,12 +23,12 @@ async def main() -> None:
 
     log.info("[yellow]Starting monitoring...[/yellow]")
 
-    metrics = await metrics_collector.collect(duration=Config.METRICS_COLLECTION_DURATION)
+    metrics = await metrics_collector.collect(duration=METRICS_COLLECTION_DURATION)
     history.add(metrics)
 
     with Live(
         console=console,
-        refresh_per_second=Config.REFRESH_RATE,
+        refresh_per_second=REFRESH_RATE,
         screen=True,
     ) as live:
         try:
@@ -37,7 +37,7 @@ async def main() -> None:
                 live.update(layout)
 
                 metrics = await metrics_collector.collect(
-                    duration=Config.METRICS_COLLECTION_DURATION,
+                    duration=METRICS_COLLECTION_DURATION,
                 )
                 history.add(metrics)
 

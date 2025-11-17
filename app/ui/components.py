@@ -4,7 +4,7 @@ from rich.console import Console, ConsoleOptions, RenderResult
 from rich.measure import Measurement
 from rich.text import Text
 
-from app.config import Config
+from app.config import DEFAULT_STYLE
 
 
 # I don't know how this works
@@ -16,7 +16,7 @@ class Sparkline:
         self,
         data: deque,
         max_value: float = 100.0,
-        style: str = Config.DEFAULT_STYLE,
+        style: str = DEFAULT_STYLE,
     ):
         """Args:
         data: Deque of numeric values to plot
