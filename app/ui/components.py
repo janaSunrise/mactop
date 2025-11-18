@@ -1,4 +1,5 @@
 from collections import deque
+from collections.abc import Sequence
 
 from rich.console import Console, ConsoleOptions, RenderResult
 from rich.measure import Measurement
@@ -14,7 +15,7 @@ class Sparkline:
 
     def __init__(
         self,
-        data: deque,
+        data: deque[float],
         max_value: float = 100.0,
         style: str = DEFAULT_STYLE,
     ):
@@ -56,8 +57,9 @@ class Sparkline:
                 style=self.style,
             )
 
-    def _render_single_line(self, sampled: list) -> str:
-        result = []
+    def _render_single_line(self, sampled: Sequence[float | None]) -> str:
+        result: list[str] = []
+
         for val in sampled:
             if val is None:
                 result.append(" ")
@@ -65,12 +67,14 @@ class Sparkline:
                 normalized = min(val / self.max_value, 1.0) if self.max_value > 0 else 0
                 idx = int(normalized * (len(self.BARS) - 1))
                 result.append(self.BARS[idx])
+
         return "".join(result)
 
-    def _render_multi_line(self, sampled: list, height: int) -> str:
-        lines = []
+    def _render_multi_line(self, sampled: Sequence[float | None], height: int) -> str:
+        lines: list[str] = []
+
         for row in range(height):
-            line = []
+            line: list[str] = []
             threshold_low = (height - row - 1) / height
             threshold_high = (height - row) / height
 

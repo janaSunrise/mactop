@@ -39,7 +39,7 @@ class Collector(Generic[T]):
         raise NotImplementedError
 
 
-class SystemInfoCollector(Collector):
+class SystemInfoCollector(Collector[SystemInfo]):
     """Collects static system information about CPU/GPU configuration."""
 
     async def get_chip_name(self) -> str:
@@ -96,12 +96,8 @@ class SystemInfoCollector(Collector):
         return SystemInfo(chip, cpu_cores, p_cores, e_cores, gpu_cores)
 
 
-class PowermetricsCollector(Collector):
-    """Collects usage and power metrics using powermetrics.
-
-    Powermetrics is a macOS utility that samples CPU/GPU frequency, usage,
-    and power consumption. Requires sudo privileges.
-    """
+class PowermetricsCollector(Collector[SystemMetrics]):
+    """Collects usage and power metrics using powermetrics."""
 
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
@@ -162,44 +158,44 @@ class PowermetricsCollector(Collector):
             thermal_pressure=data["thermal_pressure"],
         )
 
-    def _parse_cpu_metrics(self, processor_data: dict) -> CPUMetrics:
+    def _parse_cpu_metrics(self, processor_metrics: dict) -> CPUMetrics:
         return CPUMetrics(
-            clusters=[self._parse_cluster(cluster_data) for cluster_data in processor_data["clusters"]],
+            clusters=[self._parse_cluster(cluster_metrics) for cluster_metrics in processor_metrics["clusters"]],
         )
 
-    def _parse_cluster(self, cluster_data: dict) -> CPUClusterMetrics:
-        idle_ratio = cluster_data["idle_ratio"]
-        freq_hz = cluster_data["freq_hz"]
+    def _parse_cluster(self, cluster_metrics: dict) -> CPUClusterMetrics:
+        idle_ratio = cluster_metrics["idle_ratio"]
+        freq_hz = cluster_metrics["freq_hz"]
 
         # Parse individual cores in this cluster
-        cores = [self._parse_core(core_data) for core_data in cluster_data["cpus"]]
+        cores = [self._parse_core(core_metrics) for core_metrics in cluster_metrics["cpus"]]
 
         return CPUClusterMetrics(
-            name=cluster_data["name"].removesuffix("-Cluster"),
+            name=cluster_metrics["name"].removesuffix("-Cluster"),
             freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
-            online_ratio=cluster_data["online_ratio"],
+            online_ratio=cluster_metrics["online_ratio"],
             cores=cores,
         )
 
-    def _parse_core(self, core_data: dict) -> CPUCoreMetrics:
-        idle_ratio = core_data["idle_ratio"]
-        freq_hz = core_data["freq_hz"]
+    def _parse_core(self, core_metrics: dict) -> CPUCoreMetrics:
+        idle_ratio = core_metrics["idle_ratio"]
+        freq_hz = core_metrics["freq_hz"]
 
         return CPUCoreMetrics(
-            cpu_id=core_data["cpu"],
+            cpu_id=core_metrics["cpu"],
             freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 
-    def _parse_gpu_metrics(self, gpu_data: dict) -> GPUMetrics:
+    def _parse_gpu_metrics(self, gpu_metrics: dict[str, float]) -> GPUMetrics:
         """Parse GPU metrics including frequency, usage, and power states.
 
         Software requested states show which GPU power states were active
         during the sampling period.
         """
-        idle_ratio = gpu_data["idle_ratio"]
-        freq_hz = gpu_data["freq_hz"]
+        idle_ratio = gpu_metrics["idle_ratio"]
+        freq_hz = gpu_metrics["freq_hz"]
 
         return GPUMetrics(
             freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this?

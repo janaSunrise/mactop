@@ -43,10 +43,10 @@ from rich.panel import Panel
 from rich.text import Text
 
 from app.config import BORDER_STYLE, DEFAULT_STYLE
+from app.lib.history import MetricsHistory
 from app.lib.parser import SystemInfo, SystemMetrics
 
 from .components import Sparkline
-from .history import MetricsHistory
 
 
 # Section: Stats panel
@@ -144,7 +144,7 @@ def create_stats_panel(
 
 
 # Section: Power Panel
-def create_power_subpanel(name: str, current: float, history: deque) -> Panel:
+def create_power_subpanel(name: str, current: float, history: deque[float]) -> Panel:
     max_val = max(history) if history else 1.0
     sparkline = Sparkline(history, max_value=max_val, style=DEFAULT_STYLE)
     title = Text(f"{name} • {current:.2f}W", style=f"bold {DEFAULT_STYLE}")

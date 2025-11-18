@@ -1,18 +1,20 @@
 from collections import deque
 
-from app.config import Config
+from app.config import HISTORY_MAXLEN
 from app.lib.parser import SystemMetrics
 
 
 class MetricsHistory:
-    def __init__(self, maxlen: int = Config.HISTORY_MAXLEN) -> None:
-        self.cpu_e_usage = deque(maxlen=maxlen)
-        self.cpu_p_usage = deque(maxlen=maxlen)
-        self.gpu_usage = deque(maxlen=maxlen)
-        self.cpu_power = deque(maxlen=maxlen)
-        self.gpu_power = deque(maxlen=maxlen)
-        self.ane_power = deque(maxlen=maxlen)
-        self.total_power = deque(maxlen=maxlen)
+    __slots__ = ("ane_power", "cpu_e_usage", "cpu_p_usage", "cpu_power", "gpu_power", "gpu_usage", "total_power")
+
+    def __init__(self, maxlen: int = HISTORY_MAXLEN) -> None:
+        self.cpu_e_usage: deque[float] = deque(maxlen=maxlen)
+        self.cpu_p_usage: deque[float] = deque(maxlen=maxlen)
+        self.gpu_usage: deque[float] = deque(maxlen=maxlen)
+        self.cpu_power: deque[float] = deque(maxlen=maxlen)
+        self.gpu_power: deque[float] = deque(maxlen=maxlen)
+        self.ane_power: deque[float] = deque(maxlen=maxlen)
+        self.total_power: deque[float] = deque(maxlen=maxlen)
 
     def add(self, metrics: SystemMetrics) -> None:
         e_cluster = next((c for c in metrics.cpu.clusters if c.name == "E"), None)

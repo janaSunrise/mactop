@@ -5,6 +5,11 @@ from rich.console import Console
 from rich.logging import RichHandler
 
 
+def get_logger(name: str | None = None) -> logging.Logger:
+    """Get a logger instance."""
+    return logging.getLogger(name)
+
+
 def setup_logger(
     name: str | None = None,
     level: int = logging.INFO,
@@ -46,8 +51,3 @@ def setup_logger(
         logger.addHandler(file_handler)
 
     return logger
-
-
-def get_logger(name: str | None = None) -> logging.Logger:
-    """Get a logger instance."""
-    return logging.getLogger(name)
