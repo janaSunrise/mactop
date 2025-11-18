@@ -2,7 +2,7 @@ import asyncio
 import plistlib
 import re
 from asyncio import subprocess as aio_subprocess
-from typing import Generic, TypeVar
+from collections.abc import AsyncGenerator
 
 from .parser import (
     CPUClusterMetrics,
@@ -14,10 +14,8 @@ from .parser import (
     SystemMetrics,
 )
 
-T = TypeVar("T")
 
-
-class Collector(Generic[T]):
+class Collector:
     async def run_command(self, command: list[str]) -> str:
         """Asynchronously execute a shell command and return stdout."""
         process = await asyncio.create_subprocess_exec(
@@ -34,12 +32,8 @@ class Collector(Generic[T]):
 
         return stdout.decode().strip()
 
-    async def collect(self) -> T:
-        """Override in subclasses to implement data collection logic."""
-        raise NotImplementedError
 
-
-class SystemInfoCollector(Collector[SystemInfo]):
+class SystemInfoCollector(Collector):
     """Collects static system information about CPU/GPU configuration."""
 
     async def get_chip_name(self) -> str:
@@ -96,54 +90,62 @@ class SystemInfoCollector(Collector[SystemInfo]):
         return SystemInfo(chip, cpu_cores, p_cores, e_cores, gpu_cores)
 
 
-class PowermetricsCollector(Collector[SystemMetrics]):
+class PowermetricsCollector:
     """Collects usage and power metrics using powermetrics."""
 
     MW_TO_W = 1.0 / 10_000.0
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
-    async def collect(self, duration: float = 1.0) -> SystemMetrics:
-        """Collect system metrics over a specified duration.
-
-        This command requires sudo and will block for `duration` seconds
-        while powermetrics samples the system. The await ensures other
-        async tasks can run during this time.
-
-        Args:
-            duration: Sampling duration in seconds (default 1.0)
-        """
+    async def collect(self, interval: float = 1.0) -> AsyncGenerator[SystemMetrics, None]:
         # fmt: off
         command = [
             "sudo", "powermetrics",
             "--samplers", "cpu_power,gpu_power,ane_power,thermal",
-            "-n", "1",  # 1 sample
-            "-i", str(int(duration * 1000)),  # seconds to ms
+            "-i", str(int(interval * 1000)),  # seconds to ms
             "--format", "plist",
         ]
         # fmt: on
 
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=aio_subprocess.PIPE,
+            stderr=aio_subprocess.PIPE,
+        )
+
+        buffer = b""
+
         try:
-            result = await self.run_command(command)
-            loop = asyncio.get_event_loop()
-            return await loop.run_in_executor(
-                None,
-                self._parse_powermetrics_plist,
-                result,
-            )
-        except Exception as exc:
-            raise RuntimeError("Failed to collect powermetrics") from exc
+            while True:
+                if process.stdout is None:
+                    break
+
+                chunk = await process.stdout.read(4096)
+                if not chunk:
+                    break
+
+                buffer += chunk
+
+                while b"\0" in buffer:
+                    data, buffer = buffer.split(b"\0", 1)
+                    if not data:
+                        continue
+
+                    try:
+                        yield self._parse_powermetrics_plist(data.decode("utf-8"))
+                    except (UnicodeDecodeError, plistlib.InvalidFileException, ValueError, KeyError):
+                        continue
+        finally:
+            try:
+                process.terminate()
+                await process.wait()
+            except ProcessLookupError:
+                pass
 
     def _parse_powermetrics_plist(self, plist_data: str) -> SystemMetrics:
         """Parse the plist XML output from powermetrics.
 
         This is kept synchronous since it's pure CPU-bound parsing with no I/O.
         Converting it to async would add overhead without benefit.
-
-        Args:
-            plist_data: XML plist string from powermetrics
-
-        Returns:
-            Parsed SystemMetrics object
         """
         try:
             data = plistlib.loads(plist_data.encode("utf-8"))
