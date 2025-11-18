@@ -65,8 +65,9 @@ def create_cpu_panel(
     if not clusters:
         return Panel("", title=f"{cluster_name}-CPU", border_style=BORDER_STYLE)
 
-    avg_usage = sum(c.usage_percent for c in clusters) / len(clusters)
-    avg_freq = sum(c.freq_mhz for c in clusters) / len(clusters)
+    cluster_count = len(clusters)
+    avg_usage = sum(c.usage_percent for c in clusters) / cluster_count
+    avg_freq = sum(c.freq_mhz for c in clusters) / cluster_count
 
     sparkline = Sparkline(data, max_value=100.0, style=DEFAULT_STYLE)
     title = Text(

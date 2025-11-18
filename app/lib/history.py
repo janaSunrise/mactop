@@ -18,6 +18,7 @@ class MetricsHistory:
         "total_power",
         "total_power_avg",
         "total_power_max",
+        "total_power_sum",
     )
 
     def __init__(self, maxlen: int = HISTORY_MAXLEN) -> None:
@@ -30,6 +31,7 @@ class MetricsHistory:
         self.total_power: deque[float] = deque(maxlen=maxlen)
 
         # Compute the stats on the fly
+        self.total_power_sum = 0.0
         self.total_power_avg = 0.0
         self.total_power_max = 0.0
 
@@ -56,6 +58,10 @@ class MetricsHistory:
         e_usage = e_cluster.usage_percent if e_cluster else 0.0
         p_usage = sum(c.usage_percent for c in p_clusters) / len(p_clusters) if p_clusters else 0.0
 
+        # Handle deque maxlen for sum
+        if len(self.total_power) == self.total_power.maxlen:
+            self.total_power_sum -= self.total_power[0]
+
         self.cpu_e_usage.append(e_usage)
         self.cpu_p_usage.append(p_usage)
         self.gpu_usage.append(metrics.gpu.usage_percent)
@@ -64,5 +70,6 @@ class MetricsHistory:
         self.ane_power.append(metrics.power.ane_power_w)
         self.total_power.append(metrics.power.combined_power_w)
 
-        self.total_power_avg = sum(self.total_power) / len(self.total_power)
+        self.total_power_sum += metrics.power.combined_power_w
+        self.total_power_avg = self.total_power_sum / len(self.total_power)
         self.total_power_max = max(self.total_power_max, self.total_power[-1])

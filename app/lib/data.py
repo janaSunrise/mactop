@@ -179,7 +179,6 @@ class PowermetricsCollector(Collector[SystemMetrics]):
             name=cluster_metrics["name"].removesuffix("-Cluster"),
             freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
-            online_ratio=cluster_metrics["online_ratio"],
             cores=cores,
         )
 
@@ -199,7 +198,7 @@ class PowermetricsCollector(Collector[SystemMetrics]):
         freq_hz = gpu_metrics["freq_hz"]
 
         return GPUMetrics(
-            freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this?
+            freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 

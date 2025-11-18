@@ -31,7 +31,6 @@ class CPUClusterMetrics:
     name: str  # "E", "P0", "P1". Strip the "-Cluster" suffix
     freq_mhz: float
     usage_percent: float
-    online_ratio: float  # Proportion of cores online (1.0 = all online)
     cores: list[CPUCoreMetrics]
 
 
@@ -51,7 +50,7 @@ class PowerMetrics:
     cpu_power_w: float
     gpu_power_w: float
     ane_power_w: float
-    combined_power_w: float  # Total package power (CPU + GPU + ANE)
+    combined_power_w: float  # Total power (CPU + GPU + ANE)
 
 
 @dataclass(slots=True)
