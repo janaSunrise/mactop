@@ -5,7 +5,20 @@ from app.lib.parser import SystemMetrics
 
 
 class MetricsHistory:
-    __slots__ = ("ane_power", "cpu_e_usage", "cpu_p_usage", "cpu_power", "gpu_power", "gpu_usage", "total_power")
+    __slots__ = (
+        "_e_idx",
+        "_initialised",
+        "_p_indices",
+        "ane_power",
+        "cpu_e_usage",
+        "cpu_p_usage",
+        "cpu_power",
+        "gpu_power",
+        "gpu_usage",
+        "total_power",
+        "total_power_avg",
+        "total_power_max",
+    )
 
     def __init__(self, maxlen: int = HISTORY_MAXLEN) -> None:
         self.cpu_e_usage: deque[float] = deque(maxlen=maxlen)
@@ -16,9 +29,29 @@ class MetricsHistory:
         self.ane_power: deque[float] = deque(maxlen=maxlen)
         self.total_power: deque[float] = deque(maxlen=maxlen)
 
+        # Compute the stats on the fly
+        self.total_power_avg = 0.0
+        self.total_power_max = 0.0
+
+        # Cache cluster indices
+        self._initialised = False
+        self._e_idx: int | None = None
+        self._p_indices: list[int] = []
+
     def add(self, metrics: SystemMetrics) -> None:
-        e_cluster = next((c for c in metrics.cpu.clusters if c.name == "E"), None)
-        p_clusters = [c for c in metrics.cpu.clusters if c.name.startswith("P")]
+        if not self._initialised:
+            p_indices = []
+            for idx, cluster in enumerate(metrics.cpu.clusters):
+                if cluster.name == "E":
+                    self._e_idx = idx
+                elif cluster.name.startswith("P"):
+                    p_indices.append(idx)
+            self._p_indices = p_indices
+            self._initialised = True
+
+        # Use cached indices to access clusters
+        e_cluster = metrics.cpu.clusters[self._e_idx] if self._e_idx is not None else None
+        p_clusters = [metrics.cpu.clusters[idx] for idx in self._p_indices] if self._p_indices else []
 
         e_usage = e_cluster.usage_percent if e_cluster else 0.0
         p_usage = sum(c.usage_percent for c in p_clusters) / len(p_clusters) if p_clusters else 0.0
@@ -26,7 +59,10 @@ class MetricsHistory:
         self.cpu_e_usage.append(e_usage)
         self.cpu_p_usage.append(p_usage)
         self.gpu_usage.append(metrics.gpu.usage_percent)
-        self.cpu_power.append(metrics.power.cpu_power_mw / 1000.0)
-        self.gpu_power.append(metrics.power.gpu_power_mw / 1000.0)
-        self.ane_power.append(metrics.power.ane_power_mw / 1000.0)
-        self.total_power.append(metrics.power.combined_power_mw / 1000.0)
+        self.cpu_power.append(metrics.power.cpu_power_w)
+        self.gpu_power.append(metrics.power.gpu_power_w)
+        self.ane_power.append(metrics.power.ane_power_w)
+        self.total_power.append(metrics.power.combined_power_w)
+
+        self.total_power_avg = sum(self.total_power) / len(self.total_power)
+        self.total_power_max = max(self.total_power_max, self.total_power[-1])

@@ -306,7 +306,7 @@ class BenchmarkRunner:
 
         root_key, root_time = max(root_functions, key=lambda x: x[1])
         _filename, _line, func_name = root_key
-        
+
         lines = [f"**{func_name}** ({root_time:.4f}s)"]
         self._add_call_tree_text(lines, root_key, stats, max_depth, set(), 0, "")
         return "\n".join(lines)
@@ -350,9 +350,9 @@ class BenchmarkRunner:
             percentage = (callee_time / ct * 100) if ct > 0 else 0
             is_last = i == len(sorted_callees) - 1
             connector = "└── " if is_last else "├── "
-            
+
             lines.append(f"{prefix}{connector}{func_name} ({callee_time:.4f}s, {percentage:.1f}%)")
-            
+
             new_prefix = prefix + ("    " if is_last else "│   ")
             self._add_call_tree_text(
                 lines,
@@ -409,7 +409,7 @@ class BenchmarkRunner:
                     md_lines.append(
                         f"| `{fs.function_name}` | {fs.call_count} | "
                         f"{fs.total_time*1000:.2f}ms | {fs.cumulative_time*1000:.2f}ms | "
-                        f"{fs.time_per_call*1000:.4f}ms |"
+                        f"{fs.time_per_call*1000:.4f}ms |",
                     )
 
                 md_lines.append("\n")
@@ -517,10 +517,10 @@ async def run_benchmark(iterations: int = 10) -> None:
         print("=" * 50)
         print("MARKDOWN OUTPUT (copy below)")
         print("=" * 50 + "\n")
-        
+
         report = runner.generate_report()
         print(report)
-        
+
         print("\n" + "=" * 50)
         print("END OF MARKDOWN OUTPUT")
         print("=" * 50)

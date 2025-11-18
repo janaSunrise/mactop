@@ -99,6 +99,7 @@ class SystemInfoCollector(Collector[SystemInfo]):
 class PowermetricsCollector(Collector[SystemMetrics]):
     """Collects usage and power metrics using powermetrics."""
 
+    MW_TO_W = 1.0 / 10_000.0
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
     async def collect(self, duration: float = 1.0) -> SystemMetrics:
@@ -123,7 +124,12 @@ class PowermetricsCollector(Collector[SystemMetrics]):
 
         try:
             result = await self.run_command(command)
-            return self._parse_powermetrics_plist(result)
+            loop = asyncio.get_event_loop()
+            return await loop.run_in_executor(
+                None,
+                self._parse_powermetrics_plist,
+                result,
+            )
         except Exception as exc:
             raise RuntimeError("Failed to collect powermetrics") from exc
 
@@ -150,12 +156,11 @@ class PowermetricsCollector(Collector[SystemMetrics]):
             cpu=self._parse_cpu_metrics(processor),
             gpu=self._parse_gpu_metrics(data["gpu"]),
             power=PowerMetrics(
-                cpu_power_mw=processor["cpu_power"],
-                gpu_power_mw=processor["gpu_power"],
-                ane_power_mw=processor["ane_power"],
-                combined_power_mw=processor["combined_power"],
+                cpu_power_w=processor["cpu_power"] * self.MW_TO_W,
+                gpu_power_w=processor["gpu_power"] * self.MW_TO_W,
+                ane_power_w=processor["ane_power"] * self.MW_TO_W,
+                combined_power_w=processor["combined_power"] * self.MW_TO_W,
             ),
-            thermal_pressure=data["thermal_pressure"],
         )
 
     def _parse_cpu_metrics(self, processor_metrics: dict) -> CPUMetrics:
@@ -189,11 +194,7 @@ class PowermetricsCollector(Collector[SystemMetrics]):
         )
 
     def _parse_gpu_metrics(self, gpu_metrics: dict[str, float]) -> GPUMetrics:
-        """Parse GPU metrics including frequency, usage, and power states.
-
-        Software requested states show which GPU power states were active
-        during the sampling period.
-        """
+        """Parse GPU metrics including frequency, usage, and power states."""
         idle_ratio = gpu_metrics["idle_ratio"]
         freq_hz = gpu_metrics["freq_hz"]
 

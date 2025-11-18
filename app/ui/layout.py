@@ -160,23 +160,21 @@ def create_power_subpanel(name: str, current: float, history: deque[float]) -> P
 
 
 def create_power_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
-    current = metrics.power.combined_power_mw / 1000.0
-    avg = sum(history.total_power) / len(history.total_power) if history.total_power else 0.0
-    max_val = max(history.total_power) if history.total_power else 0.0
+    current = metrics.power.combined_power_w
 
     cpu_panel = create_power_subpanel(
         "CPU",
-        metrics.power.cpu_power_mw / 1000.0,
+        metrics.power.cpu_power_w,
         history.cpu_power,
     )
     gpu_panel = create_power_subpanel(
         "GPU",
-        metrics.power.gpu_power_mw / 1000.0,
+        metrics.power.gpu_power_w,
         history.gpu_power,
     )
     ane_panel = create_power_subpanel(
         "ANE",
-        metrics.power.ane_power_mw / 1000.0,
+        metrics.power.ane_power_w,
         history.ane_power,
     )
 
@@ -188,7 +186,7 @@ def create_power_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel
     )
 
     title = Text(
-        f"Power • {current:.2f}W (avg: {avg:.2f}W, max: {max_val:.2f}W)",
+        f"Power • {current:.2f}W (avg: {history.total_power_avg:.2f}W, max: {history.total_power_max:.2f}W)",
         style=f"bold {DEFAULT_STYLE}",
     )
 

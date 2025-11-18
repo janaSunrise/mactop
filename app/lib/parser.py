@@ -48,10 +48,10 @@ class GPUMetrics:
 
 @dataclass(slots=True, frozen=True)
 class PowerMetrics:
-    cpu_power_mw: float
-    gpu_power_mw: float
-    ane_power_mw: float
-    combined_power_mw: float  # Total package power (CPU + GPU + ANE)
+    cpu_power_w: float
+    gpu_power_w: float
+    ane_power_w: float
+    combined_power_w: float  # Total package power (CPU + GPU + ANE)
 
 
 @dataclass(slots=True)
@@ -59,4 +59,3 @@ class SystemMetrics:
     cpu: CPUMetrics
     gpu: GPUMetrics
     power: PowerMetrics
-    thermal_pressure: str  # "Nominal", "Light", "Moderate", "Heavy", "Critical"
