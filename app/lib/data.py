@@ -2,7 +2,8 @@ import asyncio
 import plistlib
 import re
 from asyncio import subprocess as aio_subprocess
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
+from typing import TypedDict
 
 from .parser import (
     CPUClusterMetrics,
@@ -13,6 +14,29 @@ from .parser import (
     SystemInfo,
     SystemMetrics,
 )
+
+
+# Types for the parsed plist data
+class GPUMetricsDict(TypedDict):
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUCoreMetricsDict(TypedDict):
+    cpu: int  # cpu id
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUClusterMetricsDict(TypedDict):
+    name: str
+    cpus: Sequence[CPUCoreMetricsDict]
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUMetricsDict(TypedDict):
+    clusters: Sequence[CPUClusterMetricsDict]
 
 
 class Collector:
@@ -165,12 +189,12 @@ class PowermetricsCollector:
             ),
         )
 
-    def _parse_cpu_metrics(self, processor_metrics: dict) -> CPUMetrics:
+    def _parse_cpu_metrics(self, processor_metrics: CPUMetricsDict) -> CPUMetrics:
         return CPUMetrics(
             clusters=[self._parse_cluster(cluster_metrics) for cluster_metrics in processor_metrics["clusters"]],
         )
 
-    def _parse_cluster(self, cluster_metrics: dict) -> CPUClusterMetrics:
+    def _parse_cluster(self, cluster_metrics: CPUClusterMetricsDict) -> CPUClusterMetrics:
         idle_ratio = cluster_metrics["idle_ratio"]
         freq_hz = cluster_metrics["freq_hz"]
 
@@ -184,7 +208,7 @@ class PowermetricsCollector:
             cores=cores,
         )
 
-    def _parse_core(self, core_metrics: dict) -> CPUCoreMetrics:
+    def _parse_core(self, core_metrics: CPUCoreMetricsDict) -> CPUCoreMetrics:
         idle_ratio = core_metrics["idle_ratio"]
         freq_hz = core_metrics["freq_hz"]
 
@@ -194,7 +218,7 @@ class PowermetricsCollector:
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 
-    def _parse_gpu_metrics(self, gpu_metrics: dict[str, float]) -> GPUMetrics:
+    def _parse_gpu_metrics(self, gpu_metrics: GPUMetricsDict) -> GPUMetrics:
         """Parse GPU metrics including frequency, usage, and power states."""
         idle_ratio = gpu_metrics["idle_ratio"]
         freq_hz = gpu_metrics["freq_hz"]

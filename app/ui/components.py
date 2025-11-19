@@ -99,7 +99,7 @@ class Sparkline:
         return " "
 
     def _render_single_line(self, sampled: Sequence[float | None]) -> str:
-        chars = []
+        chars: list[str] = []
 
         for val in sampled:
             if val is None:
@@ -111,14 +111,14 @@ class Sparkline:
         return "".join(chars)
 
     def _render_multi_line(self, sampled: Sequence[float | None], height: int) -> str:
-        lines = []
+        lines: list[str] = []
 
         for row in range(height):
             # Calculate threshold band for this row (top row = highest values)
             threshold_low = (height - row - 1) / height
             threshold_high = (height - row) / height
 
-            line_chars = []
+            line_chars: list[str] = []
             for val in sampled:
                 if val is None:
                     line_chars.append(" ")

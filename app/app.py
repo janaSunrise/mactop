@@ -24,7 +24,7 @@ class MactopApp:
         self.system_info: SystemInfo | None = None
         self.current_metrics: SystemMetrics | None = None
 
-        self._collection_task: asyncio.Task | None = None
+        self._collection_task: asyncio.Task[None] | None = None
         self._metrics_ready = asyncio.Event()
 
     async def initialise(self) -> None:

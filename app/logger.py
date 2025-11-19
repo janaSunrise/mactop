@@ -15,7 +15,7 @@ def setup_logger(
     level: int = logging.INFO,
     log_file: Path | None = None,
     **kwargs,
-) -> logging.Logger:
+) -> None:
     """Set up logging with `rich` handler and custom configuration."""
     logger = logging.getLogger(name)
     logger.setLevel(level)
@@ -49,5 +49,3 @@ def setup_logger(
         )
         file_handler.setFormatter(file_formatter)
         logger.addHandler(file_handler)
-
-    return logger

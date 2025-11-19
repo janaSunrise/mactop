@@ -43,12 +43,14 @@ class MetricsHistory:
     def add(self, metrics: SystemMetrics) -> None:
         # Initialise cache
         if not self._initialised:
-            p_indices = []
+            p_indices: list[int] = []
+
             for idx, cluster in enumerate(metrics.cpu.clusters):
                 if cluster.name == "E":
                     self._e_core_idx = idx
                 elif cluster.name.startswith("P"):
                     p_indices.append(idx)
+
             self._p_core_indices = p_indices
             self._initialised = True
 
