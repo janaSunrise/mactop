@@ -12,7 +12,7 @@ from app.config import DEFAULT_STYLE
 # Better to not ask me questions about this
 class Sparkline:
     BARS = "▁▂▃▄▅▆▇█"
-    FULL_BLOCK = "█"
+    FULL_BLOCK = BARS[-1]
 
     def __init__(
         self,

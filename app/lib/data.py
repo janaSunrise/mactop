@@ -39,36 +39,36 @@ class CPUMetricsDict(TypedDict):
     clusters: Sequence[CPUClusterMetricsDict]
 
 
-class Collector:
-    async def run_command(self, command: list[str]) -> str:
-        """Asynchronously execute a shell command and return stdout."""
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=aio_subprocess.PIPE,
-            stderr=aio_subprocess.PIPE,
-        )
+# Util functions
+async def run_command(command: list[str]) -> str:
+    """Asynchronously execute a shell command and return stdout."""
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=aio_subprocess.PIPE,
+        stderr=aio_subprocess.PIPE,
+    )
 
-        stdout, stderr = await process.communicate()
+    stdout, stderr = await process.communicate()
 
-        if process.returncode != 0:
-            err = stderr.decode().strip() if stderr else "Unknown error"
-            raise RuntimeError(f"Command failed: {' '.join(command)} - {err}")
+    if process.returncode != 0:
+        err = stderr.decode().strip() if stderr else "Unknown error"
+        raise RuntimeError(f"Command failed: {' '.join(command)} - {err}")
 
-        return stdout.decode().strip()
+    return stdout.decode().strip()
 
 
-class SystemInfoCollector(Collector):
+class SystemInfoCollector:
     """Collects static system information about CPU/GPU configuration."""
 
     async def get_chip_name(self) -> str:
         try:
-            return await self.run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
+            return await run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
         except RuntimeError as exc:
             raise RuntimeError("Could not determine chip name") from exc
 
     async def get_cpu_core_count(self) -> tuple[int, int, int]:
         try:
-            result = await self.run_command(
+            result = await run_command(
                 [
                     "sysctl",
                     "-n",
@@ -90,7 +90,7 @@ class SystemInfoCollector(Collector):
 
     async def get_gpu_core_count(self) -> int:
         try:
-            gpu_data = await self.run_command(["system_profiler", "SPDisplaysDataType"])
+            gpu_data = await run_command(["system_profiler", "SPDisplaysDataType"])
             match = re.search(r"Total Number of Cores:\s*(\d+)", gpu_data)
 
             if match:
