@@ -2,7 +2,8 @@ import asyncio
 import plistlib
 import re
 from asyncio import subprocess as aio_subprocess
-from typing import Generic, TypeVar
+from collections.abc import AsyncGenerator, Sequence
+from typing import TypedDict
 
 from .parser import (
     CPUClusterMetrics,
@@ -13,44 +14,44 @@ from .parser import (
     SystemInfo,
     SystemMetrics,
 )
-
-T = TypeVar("T")
-
-
-class Collector(Generic[T]):
-    async def run_command(self, command: list[str]) -> str:
-        """Asynchronously execute a shell command and return stdout."""
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=aio_subprocess.PIPE,
-            stderr=aio_subprocess.PIPE,
-        )
-
-        stdout, stderr = await process.communicate()
-
-        if process.returncode != 0:
-            err = stderr.decode().strip() if stderr else "Unknown error"
-            raise RuntimeError(f"Command failed: {' '.join(command)} - {err}")
-
-        return stdout.decode().strip()
-
-    async def collect(self) -> T:
-        """Override in subclasses to implement data collection logic."""
-        raise NotImplementedError
+from .utils import run_command
 
 
-class SystemInfoCollector(Collector[SystemInfo]):
+# Types for the parsed plist data
+class GPUMetricsDict(TypedDict):
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUCoreMetricsDict(TypedDict):
+    cpu: int  # cpu id
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUClusterMetricsDict(TypedDict):
+    name: str
+    cpus: Sequence[CPUCoreMetricsDict]
+    freq_hz: float
+    idle_ratio: float
+
+
+class CPUMetricsDict(TypedDict):
+    clusters: Sequence[CPUClusterMetricsDict]
+
+
+class SystemInfoCollector:
     """Collects static system information about CPU/GPU configuration."""
 
     async def get_chip_name(self) -> str:
         try:
-            return await self.run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
+            return await run_command(["sysctl", "-n", "machdep.cpu.brand_string"])
         except RuntimeError as exc:
             raise RuntimeError("Could not determine chip name") from exc
 
     async def get_cpu_core_count(self) -> tuple[int, int, int]:
         try:
-            result = await self.run_command(
+            result = await run_command(
                 [
                     "sysctl",
                     "-n",
@@ -72,7 +73,7 @@ class SystemInfoCollector(Collector[SystemInfo]):
 
     async def get_gpu_core_count(self) -> int:
         try:
-            gpu_data = await self.run_command(["system_profiler", "SPDisplaysDataType"])
+            gpu_data = await run_command(["system_profiler", "SPDisplaysDataType"])
             match = re.search(r"Total Number of Cores:\s*(\d+)", gpu_data)
 
             if match:
@@ -96,48 +97,62 @@ class SystemInfoCollector(Collector[SystemInfo]):
         return SystemInfo(chip, cpu_cores, p_cores, e_cores, gpu_cores)
 
 
-class PowermetricsCollector(Collector[SystemMetrics]):
+class PowermetricsCollector:
     """Collects usage and power metrics using powermetrics."""
 
+    MW_TO_W = 1.0 / 1000.0
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
-    async def collect(self, duration: float = 1.0) -> SystemMetrics:
-        """Collect system metrics over a specified duration.
-
-        This command requires sudo and will block for `duration` seconds
-        while powermetrics samples the system. The await ensures other
-        async tasks can run during this time.
-
-        Args:
-            duration: Sampling duration in seconds (default 1.0)
-        """
+    async def collect(self, interval: float = 1.0) -> AsyncGenerator[SystemMetrics, None]:
         # fmt: off
         command = [
             "sudo", "powermetrics",
             "--samplers", "cpu_power,gpu_power,ane_power,thermal",
-            "-n", "1",  # 1 sample
-            "-i", str(int(duration * 1000)),  # seconds to ms
+            "-i", str(int(interval * 1000)),  # seconds to ms
             "--format", "plist",
         ]
         # fmt: on
 
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=aio_subprocess.PIPE,
+            stderr=aio_subprocess.PIPE,
+        )
+
+        buffer = b""
+
         try:
-            result = await self.run_command(command)
-            return self._parse_powermetrics_plist(result)
-        except Exception as exc:
-            raise RuntimeError("Failed to collect powermetrics") from exc
+            while True:
+                if process.stdout is None:
+                    break
+
+                chunk = await process.stdout.read(4096)
+                if not chunk:
+                    break
+
+                buffer += chunk
+
+                while b"\0" in buffer:
+                    data, buffer = buffer.split(b"\0", 1)
+                    if not data:
+                        continue
+
+                    try:
+                        yield self._parse_powermetrics_plist(data.decode("utf-8"))
+                    except (UnicodeDecodeError, plistlib.InvalidFileException, ValueError, KeyError):
+                        continue
+        finally:
+            try:
+                process.terminate()
+                _ = await process.wait()
+            except ProcessLookupError:
+                pass
 
     def _parse_powermetrics_plist(self, plist_data: str) -> SystemMetrics:
         """Parse the plist XML output from powermetrics.
 
         This is kept synchronous since it's pure CPU-bound parsing with no I/O.
         Converting it to async would add overhead without benefit.
-
-        Args:
-            plist_data: XML plist string from powermetrics
-
-        Returns:
-            Parsed SystemMetrics object
         """
         try:
             data = plistlib.loads(plist_data.encode("utf-8"))
@@ -150,20 +165,19 @@ class PowermetricsCollector(Collector[SystemMetrics]):
             cpu=self._parse_cpu_metrics(processor),
             gpu=self._parse_gpu_metrics(data["gpu"]),
             power=PowerMetrics(
-                cpu_power_mw=processor["cpu_power"],
-                gpu_power_mw=processor["gpu_power"],
-                ane_power_mw=processor["ane_power"],
-                combined_power_mw=processor["combined_power"],
+                cpu_power_w=processor["cpu_power"] * self.MW_TO_W,
+                gpu_power_w=processor["gpu_power"] * self.MW_TO_W,
+                ane_power_w=processor["ane_power"] * self.MW_TO_W,
+                combined_power_w=processor["combined_power"] * self.MW_TO_W,
             ),
-            thermal_pressure=data["thermal_pressure"],
         )
 
-    def _parse_cpu_metrics(self, processor_metrics: dict) -> CPUMetrics:
+    def _parse_cpu_metrics(self, processor_metrics: CPUMetricsDict) -> CPUMetrics:
         return CPUMetrics(
             clusters=[self._parse_cluster(cluster_metrics) for cluster_metrics in processor_metrics["clusters"]],
         )
 
-    def _parse_cluster(self, cluster_metrics: dict) -> CPUClusterMetrics:
+    def _parse_cluster(self, cluster_metrics: CPUClusterMetricsDict) -> CPUClusterMetrics:
         idle_ratio = cluster_metrics["idle_ratio"]
         freq_hz = cluster_metrics["freq_hz"]
 
@@ -174,11 +188,10 @@ class PowermetricsCollector(Collector[SystemMetrics]):
             name=cluster_metrics["name"].removesuffix("-Cluster"),
             freq_mhz=freq_hz * self.HZ_TO_MHZ,
             usage_percent=self._idle_to_usage_percent(idle_ratio),
-            online_ratio=cluster_metrics["online_ratio"],
             cores=cores,
         )
 
-    def _parse_core(self, core_metrics: dict) -> CPUCoreMetrics:
+    def _parse_core(self, core_metrics: CPUCoreMetricsDict) -> CPUCoreMetrics:
         idle_ratio = core_metrics["idle_ratio"]
         freq_hz = core_metrics["freq_hz"]
 
@@ -188,17 +201,13 @@ class PowermetricsCollector(Collector[SystemMetrics]):
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 
-    def _parse_gpu_metrics(self, gpu_metrics: dict[str, float]) -> GPUMetrics:
-        """Parse GPU metrics including frequency, usage, and power states.
-
-        Software requested states show which GPU power states were active
-        during the sampling period.
-        """
+    def _parse_gpu_metrics(self, gpu_metrics: GPUMetricsDict) -> GPUMetrics:
+        """Parse GPU metrics including frequency, usage, and power states."""
         idle_ratio = gpu_metrics["idle_ratio"]
         freq_hz = gpu_metrics["freq_hz"]
 
         return GPUMetrics(
-            freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this?
+            freq_mhz=freq_hz if freq_hz > 0 else 0.0,  # we don't need to convert this
             usage_percent=self._idle_to_usage_percent(idle_ratio),
         )
 

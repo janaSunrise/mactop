@@ -1,38 +1,21 @@
 """
-╭─────────────── 'e-cpu' (50 x 7) ───────────────╮╭─────────────── 'p-cpu' (50 x 7) ───────────────╮
-│                                                ││                                                │
-│                                                ││                                                │
-│              Layout(name='e-cpu')              ││              Layout(name='p-cpu')              │
-│                                                ││                                                │
-│                                                ││                                                │
-╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
-╭──────────────────────────────────────── 'gpu' (100 x 8) ─────────────────────────────────────────╮
-│                                                                                                  │
-│                                                                                                  │
-│                                        Layout(name='gpu')                                        │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─────── 'cpu' (33 x 10) ───────╮╭─────── 'gpu' (33 x 10) ───────╮╭─────── 'ane' (34 x 10) ────────╮
-│                               ││                               ││                                │
-│                               ││                               ││                                │
-│                               ││                               ││                                │
-│      Layout(name='cpu')       ││      Layout(name='gpu')       ││       Layout(name='ane')       │
-│                               ││                               ││                                │
-│                               ││                               ││                                │
-│                               ││                               ││                                │
-│                               ││                               ││                                │
-╰───────────────────────────────╯╰───────────────────────────────╯╰────────────────────────────────╯
-
-Dimensions shown on a 100x25 (WxH) terminal.
-
-Stats panel: 60% height
-Power panel: 40% height
-
-Stats panel:
-CPU panels: ratio = 1
-GPU panels: ratio = 1 (equal splits)
+Layout structure:
+┌─────────────────────────────────────────────────────┐
+│                   Stats Panel (60%)                 │
+│  ┌─────────────────────┐ ┌─────────────────────┐    │
+│  │      E-CPU          │ │      P-CPU          │    │
+│  │      (50%)          │ │      (50%)          │    │
+│  └─────────────────────┘ └─────────────────────┘    │
+│  ┌─────────────────────────────────────────────┐    │
+│  │                 GPU (100%)                  │    │
+│  └─────────────────────────────────────────────┘    │
+├─────────────────────────────────────────────────────┤
+│                   Power Panel (40%)                 │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐    │
+│  │     CPU     │ │     GPU     │ │     ANE     │    │
+│  │    (1/3)    │ │    (1/3)    │ │    (1/3)    │    │
+│  └─────────────┘ └─────────────┘ └─────────────┘    │
+└─────────────────────────────────────────────────────┘
 """
 
 from collections import deque
@@ -49,172 +32,163 @@ from app.lib.parser import SystemInfo, SystemMetrics
 from .components import Sparkline
 
 
-# Section: Stats panel
-def create_cpu_panel(
-    cluster_name: str,
-    metrics: SystemMetrics,
-    history: MetricsHistory,
-) -> Panel:
-    if cluster_name == "E":
-        clusters = [c for c in metrics.cpu.clusters if c.name == "E"]
-        data = history.cpu_e_usage
-    else:
-        clusters = [c for c in metrics.cpu.clusters if c.name.startswith("P")]
-        data = history.cpu_p_usage
+class LayoutBuilder:
+    def __init__(self, system_info: SystemInfo) -> None:
+        self.system_info = system_info
 
-    if not clusters:
-        return Panel("", title=f"{cluster_name}-CPU", border_style=BORDER_STYLE)
+    def create_layout(self, metrics: SystemMetrics, history: MetricsHistory) -> Layout:
+        stats_panel = self._create_stats_panel(metrics, history)
+        power_panel = self._create_power_panel(metrics, history)
 
-    avg_usage = sum(c.usage_percent for c in clusters) / len(clusters)
-    avg_freq = sum(c.freq_mhz for c in clusters) / len(clusters)
+        layout = Layout()
+        layout.split_column(
+            Layout(stats_panel, ratio=60),
+            Layout(power_panel, ratio=40),
+        )
 
-    sparkline = Sparkline(data, max_value=100.0, style=DEFAULT_STYLE)
-    title = Text(
-        f"{cluster_name}-CPU • {avg_usage:.0f}% @ {avg_freq:.0f} MHz",
-        style=f"bold {DEFAULT_STYLE}",
-    )
+        return layout
 
-    return Panel(
-        sparkline,
-        title=title,
-        title_align="left",
-        border_style=BORDER_STYLE,
-        box=box.ROUNDED,
-        padding=(0, 1),
-    )
+    def _create_stats_panel(self, metrics: SystemMetrics, history: MetricsHistory) -> Panel:
+        # Split CPU layout into E and P cores
+        cpu_layout = Layout()
+        cpu_layout.split_row(
+            Layout(self._create_cpu_panel("E", metrics, history), ratio=1),
+            Layout(self._create_cpu_panel("P", metrics, history), ratio=1),
+        )
 
+        gpu_panel = self._create_gpu_panel(metrics, history)
 
-def create_gpu_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
-    gpu = metrics.gpu
+        # Stats section
+        content_layout = Layout()
+        content_layout.split_column(
+            Layout(cpu_layout, ratio=1),
+            Layout(gpu_panel, ratio=1),
+        )
 
-    sparkline = Sparkline(
-        history.gpu_usage,
-        max_value=100.0,
-        style=DEFAULT_STYLE,
-    )
-    title = Text(
-        f"GPU • {gpu.usage_percent:.0f}% @ {gpu.freq_mhz:.0f} MHz",
-        style=f"bold {DEFAULT_STYLE}",
-    )
+        specs = Text(
+            f"{self.system_info.chip} ({self.system_info.e_cores}E+"
+            f"{self.system_info.p_cores}P+{self.system_info.gpu_cores}GPU)",
+            style=f"bold {DEFAULT_STYLE}",
+        )
 
-    return Panel(
-        sparkline,
-        title=title,
-        title_align="left",
-        border_style=BORDER_STYLE,
-        box=box.ROUNDED,
-        padding=(0, 1),
-    )
+        return Panel(
+            content_layout,
+            title=specs,
+            title_align="left",
+            border_style=BORDER_STYLE,
+            box=box.ROUNDED,
+            padding=(0, 0),
+        )
 
+    def _create_cpu_panel(
+        self,
+        cluster_name: str,
+        metrics: SystemMetrics,
+        history: MetricsHistory,
+    ) -> Panel:
+        if cluster_name == "E":
+            clusters = [c for c in metrics.cpu.clusters if c.name == "E"]
+            data = history.cpu_e_usage
+        else:
+            clusters = [c for c in metrics.cpu.clusters if c.name.startswith("P")]
+            data = history.cpu_p_usage
 
-def create_stats_panel(
-    system_info: SystemInfo,
-    metrics: SystemMetrics,
-    history: MetricsHistory,
-) -> Panel:
-    # Top section
-    cpu_layout = Layout()
-    cpu_layout.split_row(
-        Layout(create_cpu_panel("E", metrics, history), ratio=1),
-        Layout(create_cpu_panel("P", metrics, history), ratio=1),
-    )
+        if not clusters:
+            return Panel("", title=f"{cluster_name}-CPU", border_style=BORDER_STYLE)
 
-    # Bottom section
-    gpu_panel = create_gpu_panel(metrics, history)
+        cluster_count = len(clusters)
+        avg_usage = sum(c.usage_percent for c in clusters) / cluster_count
+        avg_freq = sum(c.freq_mhz for c in clusters) / cluster_count
 
-    content_layout = Layout()
-    content_layout.split_column(
-        Layout(cpu_layout, ratio=1),
-        Layout(gpu_panel, ratio=1),
-    )
+        sparkline = Sparkline(data, max_value=100.0, style=DEFAULT_STYLE)
+        title = Text(
+            f"{cluster_name}-CPU • {avg_usage:.0f}% @ {avg_freq:.0f} MHz",
+            style=f"bold {DEFAULT_STYLE}",
+        )
 
-    specs = Text(
-        f"{system_info.chip} ({system_info.e_cores}E+{system_info.p_cores}P+{system_info.gpu_cores}GPU)",
-        style=f"bold {DEFAULT_STYLE}",
-    )
+        return Panel(
+            sparkline,
+            title=title,
+            title_align="left",
+            border_style=BORDER_STYLE,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
 
-    return Panel(
-        content_layout,
-        title=specs,
-        title_align="left",
-        border_style=BORDER_STYLE,
-        box=box.ROUNDED,
-        padding=(0, 0),
-    )
+    def _create_gpu_panel(self, metrics: SystemMetrics, history: MetricsHistory) -> Panel:
+        gpu = metrics.gpu
 
+        sparkline = Sparkline(
+            history.gpu_usage,
+            max_value=100.0,
+            style=DEFAULT_STYLE,
+        )
+        title = Text(
+            f"GPU • {gpu.usage_percent:.0f}% @ {gpu.freq_mhz:.0f} MHz",
+            style=f"bold {DEFAULT_STYLE}",
+        )
 
-# Section: Power Panel
-def create_power_subpanel(name: str, current: float, history: deque[float]) -> Panel:
-    max_val = max(history) if history else 1.0
-    sparkline = Sparkline(history, max_value=max_val, style=DEFAULT_STYLE)
-    title = Text(f"{name} • {current:.2f}W", style=f"bold {DEFAULT_STYLE}")
+        return Panel(
+            sparkline,
+            title=title,
+            title_align="left",
+            border_style=BORDER_STYLE,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
 
-    return Panel(
-        sparkline,
-        title=title,
-        title_align="left",
-        border_style=BORDER_STYLE,
-        box=box.ROUNDED,
-        padding=(0, 1),
-    )
+    def _create_power_panel(self, metrics: SystemMetrics, history: MetricsHistory) -> Panel:
+        current = metrics.power.combined_power_w
 
+        cpu_panel = self._create_power_subpanel(
+            "CPU",
+            metrics.power.cpu_power_w,
+            history.cpu_power,
+        )
+        gpu_panel = self._create_power_subpanel(
+            "GPU",
+            metrics.power.gpu_power_w,
+            history.gpu_power,
+        )
+        ane_panel = self._create_power_subpanel(
+            "ANE",
+            metrics.power.ane_power_w,
+            history.ane_power,
+        )
 
-def create_power_panel(metrics: SystemMetrics, history: MetricsHistory) -> Panel:
-    current = metrics.power.combined_power_mw / 1000.0
-    avg = sum(history.total_power) / len(history.total_power) if history.total_power else 0.0
-    max_val = max(history.total_power) if history.total_power else 0.0
+        content_layout = Layout()
+        content_layout.split_row(
+            Layout(cpu_panel, ratio=1),
+            Layout(gpu_panel, ratio=1),
+            Layout(ane_panel, ratio=1),
+        )
 
-    cpu_panel = create_power_subpanel(
-        "CPU",
-        metrics.power.cpu_power_mw / 1000.0,
-        history.cpu_power,
-    )
-    gpu_panel = create_power_subpanel(
-        "GPU",
-        metrics.power.gpu_power_mw / 1000.0,
-        history.gpu_power,
-    )
-    ane_panel = create_power_subpanel(
-        "ANE",
-        metrics.power.ane_power_mw / 1000.0,
-        history.ane_power,
-    )
+        title = Text(
+            f"Power • {current:.2f}W (avg: {history.total_power_avg:.2f}W, "
+            f"max: {history.total_power_max:.2f}W)",
+            style=f"bold {DEFAULT_STYLE}",
+        )
 
-    content_layout = Layout()
-    content_layout.split_row(
-        Layout(cpu_panel, ratio=1),
-        Layout(gpu_panel, ratio=1),
-        Layout(ane_panel, ratio=1),
-    )
+        return Panel(
+            content_layout,
+            title=title,
+            title_align="left",
+            border_style=BORDER_STYLE,
+            box=box.ROUNDED,
+            padding=(0, 0),
+        )
 
-    title = Text(
-        f"Power • {current:.2f}W (avg: {avg:.2f}W, max: {max_val:.2f}W)",
-        style=f"bold {DEFAULT_STYLE}",
-    )
+    def _create_power_subpanel(self, name: str, current: float, history: deque[float]) -> Panel:
+        max_val = max(history) if history else 1.0
+        max_val = max(max_val, 0.5)
+        sparkline = Sparkline(history, max_value=max_val, style=DEFAULT_STYLE)
+        title = Text(f"{name} • {current:.2f}W", style=f"bold {DEFAULT_STYLE}")
 
-    return Panel(
-        content_layout,
-        title=title,
-        title_align="left",
-        border_style=BORDER_STYLE,
-        box=box.ROUNDED,
-        padding=(0, 0),
-    )
-
-
-# Section: Main layout
-def create_layout(
-    system_info: SystemInfo,
-    metrics: SystemMetrics,
-    history: MetricsHistory,
-) -> Layout:
-    stats_panel = create_stats_panel(system_info, metrics, history)
-    power_panel = create_power_panel(metrics, history)
-
-    layout = Layout()
-    layout.split_column(
-        Layout(stats_panel, ratio=60),
-        Layout(power_panel, ratio=40),
-    )
-
-    return layout
+        return Panel(
+            sparkline,
+            title=title,
+            title_align="left",
+            border_style=BORDER_STYLE,
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
