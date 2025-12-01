@@ -14,6 +14,7 @@ from .parser import (
     SystemInfo,
     SystemMetrics,
 )
+from .utils import run_command
 
 
 # Types for the parsed plist data
@@ -37,24 +38,6 @@ class CPUClusterMetricsDict(TypedDict):
 
 class CPUMetricsDict(TypedDict):
     clusters: Sequence[CPUClusterMetricsDict]
-
-
-# Util functions
-async def run_command(command: list[str]) -> str:
-    """Asynchronously execute a shell command and return stdout."""
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdout=aio_subprocess.PIPE,
-        stderr=aio_subprocess.PIPE,
-    )
-
-    stdout, stderr = await process.communicate()
-
-    if process.returncode != 0:
-        err = stderr.decode().strip() if stderr else "Unknown error"
-        raise RuntimeError(f"Command failed: {' '.join(command)} - {err}")
-
-    return stdout.decode().strip()
 
 
 class SystemInfoCollector:
@@ -117,7 +100,7 @@ class SystemInfoCollector:
 class PowermetricsCollector:
     """Collects usage and power metrics using powermetrics."""
 
-    MW_TO_W = 1.0 / 10_000.0
+    MW_TO_W = 1.0 / 1000.0
     HZ_TO_MHZ = 1.0 / 1_000_000.0
 
     async def collect(self, interval: float = 1.0) -> AsyncGenerator[SystemMetrics, None]:
@@ -161,7 +144,7 @@ class PowermetricsCollector:
         finally:
             try:
                 process.terminate()
-                await process.wait()
+                _ = await process.wait()
             except ProcessLookupError:
                 pass
 

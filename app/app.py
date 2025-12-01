@@ -40,7 +40,7 @@ class MactopApp:
 
     async def _wait_for_initial_metrics(self) -> None:
         log.info("[yellow]Waiting for initial metrics...[/yellow]")
-        await self._metrics_ready.wait()
+        _ = await self._metrics_ready.wait()
 
     async def _render_loop(self, live: Live) -> None:
         while True:
@@ -55,7 +55,7 @@ class MactopApp:
 
     async def _cleanup(self) -> None:
         if self._collection_task:
-            self._collection_task.cancel()
+            _ = self._collection_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._collection_task
 
@@ -78,6 +78,7 @@ class MactopApp:
             try:
                 await self._render_loop(live)
             except KeyboardInterrupt:
-                pass
+                # Allow graceful shutdown on Ctrl+C
+                log.info("Exiting...")
             finally:
                 await self._cleanup()

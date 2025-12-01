@@ -1,5 +1,4 @@
 from collections import deque
-from functools import cached_property
 
 from app.config import HISTORY_MAXLEN
 from app.lib.parser import SystemMetrics
@@ -71,10 +70,10 @@ class MetricsHistory:
         self.total_power.append(metrics.power.combined_power_w)
         self.total_power_sum += metrics.power.combined_power_w
 
-    @cached_property
+    @property
     def total_power_avg(self) -> float:
         return self.total_power_sum / len(self.total_power) if self.total_power else 0.0
 
-    @cached_property
+    @property
     def total_power_max(self) -> float:
         return max(self.total_power) if self.total_power else 0.0

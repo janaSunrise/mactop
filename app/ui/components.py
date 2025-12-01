@@ -67,10 +67,10 @@ class Sparkline:
         """
         data_len = len(self.data)
         if data_len >= width:
-            return [self.data[i] for i in range(data_len - width, data_len)]
+            return list(self.data)[-width:]
 
         padding = [None] * (width - data_len)
-        return padding + [self.data[i] for i in range(data_len)]
+        return padding + list(self.data)
 
     def _normalize_value(self, value: float) -> float:
         if self.max_value <= 0:
